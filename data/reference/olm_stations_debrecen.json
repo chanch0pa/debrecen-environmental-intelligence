@@ -1,0 +1,75 @@
+{
+  "source": "https://legszennyezettseg.met.hu/levegominoseg/informacio/allomashalozat",
+  "organization": "HungaroMet Hungarian Meteorological Service - Hungarian Air Quality Network (OLM)",
+  "retrieved": "2026-12-12",
+  "stations": [
+    {
+      "olm_id": 91,
+      "network": "automatic",
+      "name": "Debrecen Hajnal u.",
+      "location": "Hajnal u.",
+      "latitude": 47.530964,
+      "longitude": 21.639411,
+      "station_type_hu": "városi közlekedési",
+      "pollutants": [
+        "no",
+        "no2",
+        "nox",
+        "so2",
+        "co",
+        "pm10",
+        "btex"
+      ],
+      "international": 0,
+      "competent_authority": "Hajdú-Bihar Vármegyei Kormányhivatal"
+    },
+    {
+      "olm_id": 25,
+      "network": "automatic",
+      "name": "Debrecen Kalotaszeg tér",
+      "location": "Kalotaszeg tér",
+      "latitude": 47.513384,
+      "longitude": 21.624621,
+      "station_type_hu": "városi háttér",
+      "pollutants": [
+        "no",
+        "no2",
+        "nox",
+        "so2",
+        "co",
+        "o3",
+        "pm10",
+        "pm25",
+        "btex"
+      ],
+      "international": 1,
+      "competent_authority": "Hajdú-Bihar Vármegyei Kormányhivatal"
+    },
+    {
+      "olm_id": 27,
+      "network": "manual",
+      "name": "Debrecen (Rózsahegy u. 4.)",
+      "location": "Rózsahegy u. 4.",
+      "latitude": 47.542031,
+      "longitude": 21.633675,
+      "station_type_hu": null,
+      "pollutants": [
+        "no2"
+      ],
+      "international": null,
+      "competent_authority": "Hajdú-Bihar Vármegyei Kormányhivatal"
+    },
+    {
+      "olm_id": 139,
+      "network": "manual",
+      "name": "Debrecen (Kalotaszeg tér)",
+      "location": "Kalotaszeg tér",
+      "latitude": 47.513384,
+      "longitude": 21.624621,
+      "station_type_hu": null,
+      "pollutants": [],
+      "international": null,
+      "competent_authority": "Hajdú-Bihar Vármegyei Kormányhivatal"
+    }
+  ]
+}
