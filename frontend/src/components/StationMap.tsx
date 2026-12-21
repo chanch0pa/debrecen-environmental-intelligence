@@ -81,9 +81,9 @@ export function StationMap({ stations, unit, pollutantLabel, selected, onSelect,
 /** Legend for marker states, always with text labels. */
 export function MapLegend({ className = "" }: { className?: string }) {
   const rows = [
-    { c: "#22e2a8", l: "Good / fair (EAQI 1–2)" },
-    { c: "#ffb547", l: "Moderate (EAQI 3)" },
-    { c: "#ff4d68", l: "Poor or worse (EAQI 4–6)" },
+    { c: "#56c98b", l: "Good / fair (EAQI 1–2)" },
+    { c: "#e6b04a", l: "Moderate (EAQI 3)" },
+    { c: "#e5534b", l: "Poor or worse (EAQI 4–6)" },
     { c: "#4f7fff", l: "Measured, no index" },
   ];
   return (

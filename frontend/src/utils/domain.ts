@@ -10,35 +10,35 @@ export const POLLUTANT_NAME: Record<PollutantCode, string> = {
 export const PRIMARY: PollutantCode[] = ["pm25", "pm10", "no2", "o3", "so2", "co"];
 
 // Status palette (reserved for meaning; always rendered with a text label).
-export const STATUS = { ok: "#22e2a8", warn: "#ffb547", serious: "#ff8a4c", crit: "#ff4d68", none: "#6c757f", info: "#7aa0ff" };
+export const STATUS = { ok: "#56c98b", warn: "#e6b04a", serious: "#e2834c", crit: "#e5534b", none: "#5f5f5f", info: "#ededed" };
 
 // EAQI bands Good → Extremely poor, tuned for the dark surface.
-export const EAQI_COLORS = ["#22e2a8", "#8fdc5c", "#ffb547", "#ff8a4c", "#ff4d68", "#d1468f"];
-export const NO_DATA_COLOR = "#6c757f";
+export const EAQI_COLORS = ["#56c98b", "#9fcf5c", "#e6b04a", "#e2834c", "#e5534b", "#c45a9a"];
+export const NO_DATA_COLOR = "#5f5f5f";
 
 export function eaqiColor(index: number | null | undefined): string {
   return index ? EAQI_COLORS[Math.min(Math.max(index, 1), 6) - 1] : NO_DATA_COLOR;
 }
 
-/** Map marker identity: mint for good/fair, amber for moderate, red for poor or worse, cobalt when measured without an index. */
+/** Map marker identity: green good/fair, amber moderate, red poor or worse, white when measured without an index. */
 export function markerColor(index: number | null | undefined, hasAccess: boolean): string {
   if (!hasAccess) return NO_DATA_COLOR;
-  if (!index) return "#4f7fff";
+  if (!index) return "#ededed";
   return index <= 2 ? STATUS.ok : index === 3 ? STATUS.warn : STATUS.crit;
 }
 
 export const CATEGORY_META: Record<Category, { label: string; short: string; color: string }> = {
-  A: { label: "Potential environmental anomaly", short: "Environmental", color: "#ff4d68" },
-  B: { label: "Potential sensor or measurement anomaly", short: "Sensor / measurement", color: "#9b7bea" },
-  C: { label: "Missing or insufficient data", short: "Insufficient data", color: "#999999" },
-  D: { label: "Unusual but potentially valid observation", short: "Unusual, possibly valid", color: "#ffb547" },
-  E: { label: "Normal observation", short: "Normal", color: "#22e2a8" },
+  A: { label: "Potential environmental anomaly", short: "Environmental", color: "#e5534b" },
+  B: { label: "Potential sensor or measurement anomaly", short: "Sensor / measurement", color: "#a38be0" },
+  C: { label: "Missing or insufficient data", short: "Insufficient data", color: "#8c8c8c" },
+  D: { label: "Unusual but potentially valid observation", short: "Unusual, possibly valid", color: "#e6b04a" },
+  E: { label: "Normal observation", short: "Normal", color: "#56c98b" },
 };
 
 export const CONFIDENCE_META: Record<Confidence, { label: string; color: string }> = {
-  high: { label: "High confidence", color: "#d8eaff" },
-  medium: { label: "Medium confidence", color: "#999999" },
-  low: { label: "Low confidence", color: "#6c757f" },
+  high: { label: "High confidence", color: "#ededed" },
+  medium: { label: "Medium confidence", color: "#8c8c8c" },
+  low: { label: "Low confidence", color: "#5f5f5f" },
 };
 
 export const GRADE_META: Record<string, { color: string; label: string }> = {
@@ -49,10 +49,10 @@ export const GRADE_META: Record<string, { color: string; label: string }> = {
   "n/a": { color: NO_DATA_COLOR, label: "n/a" },
 };
 
-export const SERIES_COLORS = ["#4f7fff", "#e57a3c", "#9b7bea"];
-/** Primary data colour: Electric Cobalt lifted for data marks (validated on the panel surface). */
-export const ACCENT = "#4f7fff";
-export const MODEL_COLOR = "#6c757f";
+export const SERIES_COLORS = ["#ededed", "#8c8c8c", "#5f5f5f"];
+/** Primary data colour: off-white; secondary series step down the grey ramp. */
+export const ACCENT = "#ededed";
+export const MODEL_COLOR = "#8c8c8c";
 
 export const SOURCE_LABEL: Record<string, string> = {
   eea_e1a: "EEA verified (E1a)",

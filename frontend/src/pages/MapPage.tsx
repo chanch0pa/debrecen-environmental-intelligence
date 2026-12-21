@@ -31,8 +31,8 @@ function StationPanel({ s, pollutant, unit, display, onClose, compare, onToggleC
       </div>
       <div className="space-y-3 overflow-y-auto px-4 py-3">
         <div className="flex flex-wrap gap-1.5">
-          <Tag color={access ? (s.is_demo ? "#ffb547" : ACCENT) : NO_DATA_COLOR}>{access ? (s.is_demo ? "Synthetic" : `EEA ${s.eea_station_code}`) : "No data access"}</Tag>
-          {access && s.freshness && <Tag color={s.freshness.status === "current" ? "#22e2a8" : "#6c757f"}>{s.freshness.status}</Tag>}
+          <Tag color={access ? (s.is_demo ? "#e6b04a" : ACCENT) : NO_DATA_COLOR}>{access ? (s.is_demo ? "Synthetic" : `EEA ${s.eea_station_code}`) : "No data access"}</Tag>
+          {access && s.freshness && <Tag color={s.freshness.status === "current" ? "#56c98b" : "#5f5f5f"}>{s.freshness.status}</Tag>}
         </div>
         {access ? (
           <>

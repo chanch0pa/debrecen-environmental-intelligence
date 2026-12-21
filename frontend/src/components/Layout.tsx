@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "motion/react";
 import { useApp } from "../hooks/AppContext";
 import { useApi } from "../hooks/useApi";
 import { apiPost } from "../services/api";
@@ -8,7 +8,7 @@ import type { SourceInfo } from "../types/api";
 import { fmtDateTime, fmtTime, relativeFromNow } from "../utils/format";
 import { STATUS } from "../utils/domain";
 import { Popover } from "./ui";
-import { useNow } from "./motion";
+import { EASE_OUT, staggerDelay, useNow, usePixelBurst } from "./motion";
 
 export const NAV: { to: string; label: string; hint: string; also?: string[] }[] = [
   { to: "/", label: "Overview", hint: "How is the air right now?" },
@@ -34,57 +34,60 @@ export function Icon({ d, className = "h-[19px] w-[19px]" }: { d: string; classN
 }
 
 /** Concentric mark: white rings with the cobalt station node. */
-function Logo({ size = 28 }: { size?: number }) {
+/** Pixel mark: a puff of air drawn on a 9×6 grid (after the pixel heart in the reference). */
+const MARK = ["...XX....", "..XXXX.X.", ".XXXXXXXX", "XXXXXXXXX", "XXXXXXXXX", ".XXXXXXX."];
+export function PixelMark({ cell = 3, color = "#ededed" }: { cell?: number; color?: string }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden>
-      <circle cx="20" cy="20" r="18" fill="none" stroke="#d8eaff" strokeWidth="1.2" />
-      <circle cx="20" cy="20" r="12" fill="none" stroke="#d8eaff" strokeOpacity="0.5" strokeWidth="1" />
-      <circle cx="20" cy="20" r="6" fill="none" stroke="#d8eaff" strokeOpacity="0.3" strokeWidth="1" strokeDasharray="2 2" />
-      <circle cx="28.5" cy="11.5" r="3" fill="#1f58f2" />
+    <svg width={9 * cell} height={6 * cell} viewBox="0 0 9 6" shapeRendering="crispEdges" aria-hidden>
+      {MARK.flatMap((row, y) => [...row].map((c, x) => (c === "X" ? <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill={color} /> : null)))}
     </svg>
   );
 }
 
 function Wordmark() {
   return (
-    <Link to="/" className="flex shrink-0 items-center gap-2.5" aria-label="Debrecen Environmental Intelligence home">
-      <Logo />
-      <span className="leading-none">
-        <span className="block text-[15px] tracking-[0.02em] text-white">Debrecen</span>
-        <span className="mt-1 hidden font-mono text-[8.5px] uppercase tracking-[0.22em] text-sub sm:block">Environmental intelligence</span>
+    <Link to="/" className="flex shrink-0 items-center gap-3" aria-label="Debrecen Environmental Intelligence home">
+      <PixelMark />
+      <span className="text-[12px] leading-[1.15] text-white">
+        <span className="block">Debrecen Environmental</span>
+        <span className="block">Intelligence</span>
       </span>
     </Link>
   );
 }
 
-/** Mono links; the current page carries Atlantic's orange marker dot. */
+/** Uppercase text links, right-aligned (reference: "SERVICES  ABOUT  CONTACT"). */
 function NavLinks({ onNavigate, vertical = false }: { onNavigate?: () => void; vertical?: boolean }) {
   const loc = useLocation();
   const reduce = useReducedMotion();
   return (
-    <nav aria-label="Main" className={vertical ? "flex flex-col" : "flex items-center gap-0.5 2xl:gap-1"}>
-      {NAV.map((n) => {
+    <nav aria-label="Main" className={vertical ? "flex flex-col" : "flex items-center gap-5 2xl:gap-6"}>
+      {NAV.map((n, i) => {
         const active = isActive(n, loc.pathname);
-        return (
+        const link = (
           <NavLink key={n.to} to={n.to} end={n.to === "/"} onClick={onNavigate} title={vertical ? undefined : n.hint}
             aria-current={active ? "page" : undefined}
-            className={`pressable group relative flex items-center gap-1.5 whitespace-nowrap rounded-full ${vertical ? "px-2 py-3" : "px-2 py-1.5 2xl:px-2.5"} ${active ? "text-white" : "text-sub hover:text-ink"}`}>
-            <span aria-hidden className="relative h-[5px] w-[5px] shrink-0">
-              {active && <motion.span layoutId={vertical ? "nav-dot-v" : "nav-dot"} className="absolute inset-0 rounded-full bg-action"
-                transition={reduce ? { duration: 0 } : { type: "spring", bounce: 0, duration: 0.35 }} />}
+            className={`group whitespace-nowrap ${vertical ? "dots-top block py-4" : "py-1"} ${active ? "text-white" : "text-sub hover:text-white"}`}>
+            <span className={vertical ? "pixel block text-[22px]" : "relative block text-[11px] uppercase tracking-[0.06em]"}>
+              {n.label}
+              {/* The underline slides to the page you open */}
+              {!vertical && active && <motion.span layoutId="nav-underline" className="absolute -bottom-[6px] left-0 right-0 h-px bg-white"
+                transition={reduce ? { duration: 0 } : { type: "spring", bounce: 0.15, duration: 0.45 }} />}
             </span>
-            <span className="min-w-0">
-              <span className={`block font-mono uppercase ${vertical ? "text-[12px] tracking-[0.16em]" : "text-[10.5px] tracking-[0.1em] 2xl:tracking-[0.14em]"}`}>{n.label}</span>
-              {vertical && <span className="mt-0.5 block text-[12.5px] normal-case tracking-[0.01em] text-muted">{n.hint}</span>}
-            </span>
+            {vertical && <span className="mt-1 block text-[13px] text-muted">{n.hint}</span>}
           </NavLink>
         );
+        // Drawer links arrive one after another as the panel slides in.
+        return vertical ? (
+          <motion.div key={n.to} initial={reduce ? { opacity: 0 } : { opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.4, ease: EASE_OUT, delay: 0.08 + staggerDelay(i) }}>{link}</motion.div>
+        ) : link;
       })}
     </nav>
   );
 }
 
-/** One status control: a mint "Live" readout that opens system, pipeline, source and error details. */
+/** One status control: a "● LIVE" readout that opens system, pipeline, source and error details. */
 function SystemStatus({ sources }: { sources: SourceInfo[] }) {
   const { status, statusError } = useApp();
   const running = !!status?.sync.running;
@@ -116,14 +119,14 @@ function SystemStatus({ sources }: { sources: SourceInfo[] }) {
   return (
     <Popover label={`System notifications (${items.length})`} width={340}
       trigger={
-        <span className="inline-flex h-[34px] items-center gap-2 whitespace-nowrap rounded-full border border-line px-3 hover:border-line-strong">
+        <span className="inline-flex h-9 items-center gap-2 whitespace-nowrap px-1 hover:text-white">
           <span className="relative inline-flex" style={{ color: state.color }} aria-hidden>
             <span className={`status-dot ${running ? "pulse" : ""}`} />
             {ping > 0 && <span key={ping} className="ping" />}
           </span>
-          <span className="font-mono text-[10.5px] uppercase tracking-[0.14em]" style={{ color: state.color }}>{state.label}</span>
+          <span className="text-[11px] uppercase tracking-[0.06em] text-ink">{state.label}</span>
           {lastSync && <span className="num hidden whitespace-nowrap text-[11.5px] text-sub 2xl:inline">{fmtTime(lastSync)}</span>}
-          {items.length > 0 && <span className="num rounded-full border border-warn/60 px-1.5 text-[10px] text-warn">{items.length}</span>}
+          {items.length > 0 && <span className="num border border-warn/60 px-1 text-[10px] text-warn">{items.length}</span>}
         </span>
       }>
       <div className="label-caps mb-2">System status</div>
@@ -183,22 +186,23 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
   };
   return (
     <header className="topbar sticky top-0 z-[600]">
-      <div className="mx-auto flex h-16 max-w-[1600px] items-center gap-3 px-4 sm:gap-4 sm:px-6">
-        <button type="button" className="pressable -ml-1 rounded-full p-1.5 text-ink-2 hover:text-white xl:hidden" aria-label="Open navigation" onClick={onMenu}>
-          <Icon d="M4 8h16M4 16h16" />
-        </button>
+      <div className="mx-auto flex h-[72px] max-w-[1600px] items-center gap-6 px-5 sm:px-8">
         <Wordmark />
-        <div className="ml-2 hidden min-w-0 xl:block 2xl:ml-4"><NavLinks /></div>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto hidden min-w-0 xl:block"><NavLinks /></div>
+        <div className="ml-auto flex items-center gap-4 xl:ml-6">
           {msg && <span role="status" className="hidden text-[12px] text-sub 2xl:inline">{msg}</span>}
           <SystemStatus sources={sources.data?.sources ?? []} />
           {status?.auto_sync && (
             <button type="button" onClick={sync} disabled={running} title="Fetch new data from all sources now"
-              className="pressable pill pill-action shrink-0 whitespace-nowrap !h-[34px] !px-2.5 disabled:cursor-not-allowed disabled:opacity-60 sm:!px-4">
-              <Icon d="M4 12a8 8 0 0114-5.3L20 9M20 4v5h-5M20 12a8 8 0 01-14 5.3L4 15m0 5v-5h5" className={`h-3.5 w-3.5 ${running ? "animate-spin" : ""}`} />
-              <span className="max-sm:sr-only">{running ? "Syncing…" : "Sync now"}</span>
+              className="pressable pill shrink-0 !h-9 !px-3 disabled:cursor-not-allowed disabled:opacity-50">
+              <span className="max-sm:sr-only">{running ? "Syncing…" : "Sync now"}</span><span aria-hidden className={running ? "animate-spin" : ""}>↻</span>
             </button>
           )}
+          {/* Reference: "MENU ≡" */}
+          <button type="button" className="pressable flex items-center gap-3 text-[12px] uppercase tracking-[0.06em] text-ink hover:text-white xl:hidden" aria-label="Open navigation" onClick={onMenu}>
+            <span className="max-sm:hidden">Menu</span>
+            <svg width="26" height="16" viewBox="0 0 26 16" aria-hidden><rect x="0" y="0" width="26" height="2" fill="currentColor" /><rect x="8" y="7" width="18" height="2" fill="currentColor" /><rect x="0" y="14" width="26" height="2" fill="currentColor" /></svg>
+          </button>
         </div>
       </div>
     </header>
@@ -211,21 +215,23 @@ export function Layout({ children }: { children: ReactNode }) {
   const loc = useLocation();
   const reduce = useReducedMotion();
   useEffect(() => { window.scrollTo(0, 0); }, [loc.pathname]);
+  usePixelBurst();
   const wide = loc.pathname === "/map";
   return (
+    <MotionConfig reducedMotion="user">
     <div className="min-h-screen">
       <AnimatePresence>
         {menu && (
           <>
             <motion.div key="scrim" className="fixed inset-0 z-[800] bg-black/70 xl:hidden" onClick={() => setMenu(false)}
               initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} />
-            <motion.aside key="drawer" className="fixed inset-y-0 left-0 z-[900] flex w-[300px] flex-col gap-6 overflow-y-auto border-r border-line bg-bg-2 px-4 py-5 xl:hidden"
-              initial={reduce ? { opacity: 0 } : { x: -320 }} animate={reduce ? { opacity: 1 } : { x: 0 }} exit={reduce ? { opacity: 0 } : { x: -320 }}
+            <motion.aside key="drawer" className="fixed inset-y-0 right-0 z-[900] flex w-[min(380px,100vw)] flex-col gap-6 overflow-y-auto border-l border-line bg-black px-6 py-6 xl:hidden"
+              initial={reduce ? { opacity: 0 } : { x: 400 }} animate={reduce ? { opacity: 1 } : { x: 0 }} exit={reduce ? { opacity: 0 } : { x: 400 }}
               transition={{ type: "spring", bounce: 0, duration: 0.35 }} aria-label="Navigation menu" role="dialog">
               <div className="flex items-center justify-between">
                 <Wordmark />
-                <button type="button" aria-label="Close navigation" onClick={() => setMenu(false)} className="pressable rounded-full p-1.5 text-sub hover:text-white">
-                  <Icon d="M6 6l12 12M18 6L6 18" />
+                <button type="button" aria-label="Close navigation" onClick={() => setMenu(false)} className="pressable text-[12px] uppercase tracking-[0.06em] text-ink hover:text-white">
+                  Close ✕
                 </button>
               </div>
               <NavLinks vertical onNavigate={() => setMenu(false)} />
@@ -242,20 +248,31 @@ export function Layout({ children }: { children: ReactNode }) {
       )}
       {status && !status.sync.initial_import_done && status.observations === 0 && (
         <div role="status" className="flex items-center justify-center gap-2 border-b border-line px-4 py-2.5 text-[13px] text-ink-2 sm:px-6">
-          <span className="status-dot pulse text-accent-ink" aria-hidden />
+          <span className="status-dot pulse text-ink" aria-hidden />
           Initial data import in progress: {status.sync.phase}. Pages fill in automatically when it finishes (usually 1–3 minutes).
         </div>
       )}
-      <motion.main key={loc.pathname} className={`mx-auto px-4 sm:px-6 ${wide ? "max-w-none py-4" : "max-w-[1600px] py-6 lg:py-8"}`}
-        initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.25 }}>
+      <motion.main key={loc.pathname} className={`mx-auto px-5 sm:px-8 ${wide ? "max-w-none py-4" : "max-w-[1600px] py-6 lg:py-8"}`}
+        initial={reduce ? { opacity: 0 } : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease: EASE_OUT }}>
         {children}
       </motion.main>
-      <footer className="mt-10 border-t border-line">
-        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-6 text-[12px] text-muted sm:px-6">
-          <span>Measurements: EEA / HungaroMet OLM · Weather: Open-Meteo (ERA5) · Model reference: CAMS</span>
-          <Link to="/sources" className="hover:text-ink">Sources &amp; methodology →</Link>
+      {/* Reference footer: underlined links · centred credit · links */}
+      <footer className="mt-16">
+        <div className="dots-x" />
+        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-x-8 gap-y-4 px-5 py-8 sm:px-8">
+          <nav aria-label="Footer" className="flex gap-6">
+            <Link to="/" className="link-caps">Overview</Link>
+            <Link to="/map" className="link-caps">Map</Link>
+            <Link to="/sources" className="link-caps">Sources</Link>
+          </nav>
+          <span className="text-[11px] uppercase tracking-[0.06em] text-muted">Data: EEA · HungaroMet OLM · Open-Meteo · CAMS</span>
+          <nav aria-label="Project" className="flex gap-6">
+            <a href="https://github.com/chanch0pa/debrecen-environmental-intelligence" className="link-caps" target="_blank" rel="noreferrer">Source code</a>
+            <a href="https://github.com/chanch0pa/debrecen-environmental-intelligence/blob/main/LICENSE" className="link-caps" target="_blank" rel="noreferrer">MIT licence</a>
+          </nav>
         </div>
       </footer>
     </div>
+    </MotionConfig>
   );
 }

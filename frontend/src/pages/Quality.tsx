@@ -12,7 +12,7 @@ import { HBar, TooltipBox } from "../components/charts";
 const COMPONENT_LABEL: Record<string, string> = {
   completeness: "Completeness", validity: "Validity", flatline_free: "No flat-lines", spike_free: "No spikes", consistency: "Consistency",
 };
-const SEVERITY_COLOR = { high: "#ff4d68", medium: "#ffb547", low: "#7d93a8" };
+const SEVERITY_COLOR = { high: "#e5534b", medium: "#e6b04a", low: "#8c8c8c" };
 /** The transparent rule behind each issue type (see docs/DATA_METHODOLOGY.md). */
 const DETECTION_RULE: Record<string, string> = {
   missing_data: "Expected time grid vs. received records",
@@ -105,15 +105,15 @@ export default function QualityPage() {
                 <div role="img" aria-label="Monthly quality score history">
                   <ResponsiveContainer width="100%" height={240}>
                     <BarChart data={history.data.months} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-                      <CartesianGrid stroke="rgba(216,234,255,0.07)" vertical={false} />
-                      <XAxis dataKey="period_start" tickFormatter={(v: string) => fmtMonth(v)} tick={{ fontSize: 11, fill: "#999999" }} stroke="rgba(216,234,255,0.2)" minTickGap={30} />
-                      <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: "#999999" }} stroke="rgba(216,234,255,0.2)" width={36} />
+                      <CartesianGrid stroke="rgba(255,255,255,0.07)" vertical={false} />
+                      <XAxis dataKey="period_start" tickFormatter={(v: string) => fmtMonth(v)} tick={{ fontSize: 11, fill: "#8c8c8c" }} stroke="rgba(255,255,255,0.2)" minTickGap={30} />
+                      <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: "#8c8c8c" }} stroke="rgba(255,255,255,0.2)" width={36} />
                       <Tooltip cursor={{ fill: "rgba(122,160,255,0.06)" }} content={({ active, payload }) => {
                         if (!active || !payload?.length) return null;
                         const m = payload[0].payload as QualityHistory["months"][number];
                         return (
                           <TooltipBox title={fmtMonth(m.period_start)} rows={[
-                            { name: "Score", color: GRADE_META[m.grade]?.color ?? "#7d93a8", value: `${fmtNum(m.score, 1)} (${m.grade})` },
+                            { name: "Score", color: GRADE_META[m.grade]?.color ?? "#8c8c8c", value: `${fmtNum(m.score, 1)} (${m.grade})` },
                             { name: "Completeness", color: "transparent", value: fmtPct(m.completeness_pct) },
                             { name: "Missing / invalid", color: "transparent", value: `${m.missing} / ${m.invalid}` },
                             { name: "Sensor suspicions", color: "transparent", value: String(m.suspected_sensor_problems) },
@@ -123,7 +123,7 @@ export default function QualityPage() {
                       <Bar dataKey="score" radius={[3, 3, 0, 0]} isAnimationActive={false}
                         shape={(props: unknown) => {
                           const p = props as { x: number; y: number; width: number; height: number; payload: { grade: string } };
-                          return <rect x={p.x + 1} y={p.y} width={Math.max(p.width - 2, 1)} height={p.height} rx={2} fill={GRADE_META[p.payload.grade]?.color ?? "#6c757f"} fillOpacity={0.8} />;
+                          return <rect x={p.x + 1} y={p.y} width={Math.max(p.width - 2, 1)} height={p.height} rx={2} fill={GRADE_META[p.payload.grade]?.color ?? "#5f5f5f"} fillOpacity={0.8} />;
                         }} />
                     </BarChart>
                   </ResponsiveContainer>
@@ -140,7 +140,7 @@ export default function QualityPage() {
                   return (
                     <li key={k} className="text-[12px]">
                       <div className="mb-0.5 flex justify-between"><span>{COMPONENT_LABEL[k] ?? k} <span className="text-muted">× {w}</span></span><span className="num">{comp === undefined ? "" : `${fmtNum(comp * 100, 1)} %`}</span></div>
-                      <HBar value={comp ?? 0} max={1} color="#00d9ff" />
+                      <HBar value={comp ?? 0} max={1} color="#ededed" />
                     </li>
                   );
                 })}
@@ -208,12 +208,12 @@ function Diagnostics({ overall, last30, duplicates, note }: { overall: QualitySu
   const expected = sum("expected"), received = sum("present"), valid = sum("valid");
   const avg = (rows: QualitySummary["series"]) => rows.length ? rows.reduce((a, s) => a + (s.score ?? 0), 0) / rows.length : null;
   const tiles = [
-    { l: "Records received", v: expected ? fmtPct((received / expected) * 100) : "—", m: expected ? (received / expected) * 100 : null, c: "#00d9ff" },
-    { l: "Valid observations", v: expected ? fmtPct((valid / expected) * 100) : "—", m: expected ? (valid / expected) * 100 : null, c: "#22e2a8" },
-    { l: "Missing observations", v: sum("missing").toLocaleString("en-GB"), m: null, c: "#7d93a8" },
-    { l: "Invalid measurements", v: sum("invalid").toLocaleString("en-GB"), m: null, c: "#ffb547" },
-    { l: "Duplicate records", v: duplicates.toLocaleString("en-GB"), m: null, c: "#7d93a8" },
-    { l: "Sensor suspicions", v: sum("suspected_sensor_problems").toLocaleString("en-GB"), m: null, c: "#a78bfa" },
+    { l: "Records received", v: expected ? fmtPct((received / expected) * 100) : "—", m: expected ? (received / expected) * 100 : null, c: "#ededed" },
+    { l: "Valid observations", v: expected ? fmtPct((valid / expected) * 100) : "—", m: expected ? (valid / expected) * 100 : null, c: "#56c98b" },
+    { l: "Missing observations", v: sum("missing").toLocaleString("en-GB"), m: null, c: "#8c8c8c" },
+    { l: "Invalid measurements", v: sum("invalid").toLocaleString("en-GB"), m: null, c: "#e6b04a" },
+    { l: "Duplicate records", v: duplicates.toLocaleString("en-GB"), m: null, c: "#8c8c8c" },
+    { l: "Sensor suspicions", v: sum("suspected_sensor_problems").toLocaleString("en-GB"), m: null, c: "#a38be0" },
   ];
   const s30 = avg(last30);
   return (

@@ -107,9 +107,9 @@ export default function ComparePage() {
                     <div role="img" aria-label={`Distribution of ${s.name}`}>
                       <ResponsiveContainer width="100%" height={120}>
                         <BarChart data={s.histogram} margin={{ top: 4, right: 8, bottom: 0, left: 0 }} barCategoryGap={1}>
-                          <CartesianGrid stroke="rgba(216,234,255,0.07)" vertical={false} />
-                          <XAxis dataKey="low" tickFormatter={(v: number) => fmtNum(v, 0)} tick={{ fontSize: 10, fill: "#999999" }} stroke="rgba(216,234,255,0.2)" />
-                          <YAxis tickFormatter={(v: number) => `${Math.round(v * 100)}%`} tick={{ fontSize: 10, fill: "#999999" }} stroke="rgba(216,234,255,0.2)" width={36} />
+                          <CartesianGrid stroke="rgba(255,255,255,0.07)" vertical={false} />
+                          <XAxis dataKey="low" tickFormatter={(v: number) => fmtNum(v, 0)} tick={{ fontSize: 10, fill: "#8c8c8c" }} stroke="rgba(255,255,255,0.2)" />
+                          <YAxis tickFormatter={(v: number) => `${Math.round(v * 100)}%`} tick={{ fontSize: 10, fill: "#8c8c8c" }} stroke="rgba(255,255,255,0.2)" width={36} />
                           <Tooltip cursor={{ fill: "rgba(122,160,255,0.06)" }} content={({ active, payload }) => active && payload?.length ? (
                             <div className="glass-float rounded-lg px-2.5 py-1.5 text-[12px] text-ink-2">{fmtNum(payload[0].payload.low)}–{fmtNum(payload[0].payload.high)} {d.unit}: <b>{fmtPct(payload[0].payload.share * 100)}</b></div>) : null} />
                           <Bar dataKey="share" fill={colorOf(s.id)} radius={[3, 3, 0, 0]} isAnimationActive={false} />

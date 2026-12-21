@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { EASE_OUT, usePlayOnce } from "./motion";
+import { EASE_OUT, Reveal, ScrambleText } from "./motion";
 
-/** Primary surface: a carbon panel drawn with a hairline. `hud` marks a focal panel with cobalt corner dots. */
+/** Primary surface: a black block drawn with a hairline, square corners. */
 export function Card({ title, subtitle, actions, children, className = "", bodyClass = "", hud = false, eyebrow, collapsible = false, defaultOpen = true }: {
   title?: ReactNode; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; bodyClass?: string; hud?: boolean; eyebrow?: string;
   /** Secondary analyses can start collapsed; their content mounts only when expanded. */
@@ -12,19 +12,19 @@ export function Card({ title, subtitle, actions, children, className = "", bodyC
   const bodyId = useId();
   const shown = !collapsible || open;
   return (
-    <section className={`panel ${hud ? "frame" : ""} ${className}`}>
+    <Reveal as="section" className={`panel ${className}`} data-hud={hud ? "true" : undefined}>
       {(title || actions) && (
         <header className={`flex flex-wrap items-start justify-between gap-2 px-5 pt-4 ${shown ? "pb-2" : "pb-4"}`}>
           <div className="min-w-0">
-            {eyebrow && <div className="label-caps mb-1 !text-accent-ink">{eyebrow}</div>}
+            {eyebrow && <div className="label-caps mb-1">{eyebrow}</div>}
             {title && (collapsible ? (
-              <h2 className="text-[15px]">
-                <button type="button" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen((o) => !o)} className="pressable group inline-flex items-center gap-2.5 text-left hover:text-accent-ink">
-                  <span aria-hidden className={`inline-flex h-5 w-5 items-center justify-center rounded-full border border-line-strong text-[11px] text-sub transition-transform duration-200 group-hover:border-accent-ink ${open ? "rotate-45" : ""}`}>+</span>{title}
+              <h2 className="text-[13px] uppercase tracking-[0.06em]">
+                <button type="button" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen((o) => !o)} className="pressable group inline-flex items-center gap-3 text-left uppercase hover:text-white">
+                  <span aria-hidden className="inline-flex h-5 w-5 items-center justify-center border border-line-strong text-[12px] text-sub group-hover:border-white">{open ? "−" : "+"}</span>{title}
                 </button>
               </h2>
-            ) : <h2 className="text-[15px]">{title}</h2>)}
-            {subtitle && <p className={`mt-0.5 text-[12px] text-sub ${collapsible ? "pl-[30px]" : ""}`}>{subtitle}</p>}
+            ) : <h2 className="text-[13px] uppercase tracking-[0.06em]">{title}</h2>)}
+            {subtitle && <p className={`mt-1 text-[12px] text-sub ${collapsible ? "pl-[32px]" : ""}`}>{subtitle}</p>}
           </div>
           {actions && shown && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </header>
@@ -39,40 +39,17 @@ export function Card({ title, subtitle, actions, children, className = "", bodyC
           )}
         </AnimatePresence>
       ) : <div id={bodyId} className={`px-5 pb-5 ${title || actions ? "pt-1" : "pt-5"} ${bodyClass}`}>{children}</div>}
-    </section>
+    </Reveal>
   );
 }
 
-/** Cobalt asterisk: Atlantic's section mark. */
-export function Sparkle({ size = 18, className = "", spin = false }: { size?: number; className?: string; spin?: boolean }) {
-  const reduce = useReducedMotion();
+/** Page opener: a pixel-type title and the question the page answers (reference: "DEVELOPING BETTER SOFTWARE"). */
+export function PageHeader({ title, description, children }: { title: string; highlight?: string; description?: ReactNode; children?: ReactNode }) {
   return (
-    <motion.svg viewBox="0 0 24 24" width={size} height={size} className={`sparkle ${className}`} fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" aria-hidden
-      initial={spin && !reduce ? { rotate: -60, opacity: 0 } : false} animate={{ rotate: 0, opacity: 1 }} transition={{ duration: 0.7, ease: EASE_OUT }}>
-      <path d="M12 2.5v19M3.8 7.2l16.4 9.6M3.8 16.8l16.4-9.6" />
-    </motion.svg>
-  );
-}
-
-/** Renders `text` with one `highlight` word in the cobalt tracer colour. */
-export function Tracer({ text, highlight }: { text: string; highlight?: string }) {
-  if (!highlight || !text.includes(highlight)) return <>{text}</>;
-  const i = text.indexOf(highlight);
-  return <>{text.slice(0, i)}<span className="tracer">{highlight}</span>{text.slice(i + highlight.length)}</>;
-}
-
-/** Page opener: section mark, a short task title (one tracer word) and the question the page answers. */
-export function PageHeader({ title, highlight, description, children }: { title: string; highlight?: string; description?: ReactNode; children?: ReactNode }) {
-  // The section mark turns once, the first time a page is opened in a session; later visits are still.
-  const spin = usePlayOnce(`page:${title}`);
-  return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4 pt-2">
+    <div className="mb-8 flex flex-wrap items-end justify-between gap-6 pt-4">
       <div className="max-w-3xl">
-        <div className="flex items-center gap-3">
-          <Sparkle size={20} spin={spin} />
-          <h1 className="text-[30px] sm:text-[34px]"><Tracer text={title} highlight={highlight} /></h1>
-        </div>
-        {description && <p className="mt-2 max-w-[640px] text-[14px] leading-relaxed text-sub">{description}</p>}
+        <h1 className="pixel text-[30px] sm:text-[40px]"><ScrambleText text={title} duration={650} /></h1>
+        {description && <Reveal delay={0.25}><p className="mt-4 max-w-[600px] text-[14px] leading-relaxed text-sub">{description}</p></Reveal>}
       </div>
       {children && <div className="flex flex-wrap items-end gap-2">{children}</div>}
     </div>
@@ -87,9 +64,10 @@ export function Toolbar({ children, className = "" }: { children: ReactNode; cla
 export function Loading({ label = "Loading data…", height = 160 }: { label?: string; height?: number }) {
   return (
     <div role="status" aria-live="polite" className="flex flex-col items-center justify-center gap-3 text-[12px] text-sub" style={{ minHeight: height }}>
-      <span className="relative h-7 w-7" aria-hidden>
-        <span className="absolute inset-0 rounded-full border border-line" />
-        <span className="absolute inset-0 animate-spin rounded-full border-2 border-transparent border-t-accent" style={{ animationDuration: "0.9s" }} />
+      <span className="grid grid-cols-3 gap-[3px]" aria-hidden>
+        {[0, 1, 2, 5, 8, 7, 6, 3].map((k, i) => (
+          <span key={k} className="h-[5px] w-[5px] animate-pulse bg-ink" style={{ gridArea: `${Math.floor(k / 3) + 1} / ${(k % 3) + 1}`, animationDelay: `${i * 110}ms`, animationDuration: "0.9s" }} />
+        ))}
       </span>
       <span className="label-caps">{label}</span>
     </div>
@@ -98,7 +76,7 @@ export function Loading({ label = "Loading data…", height = 160 }: { label?: s
 
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
-    <div role="alert" className="flex flex-col items-start gap-2 rounded-xl border border-crit/40 p-4 text-[13px] text-ink-2">
+    <div role="alert" className="flex flex-col items-start gap-2 border border-crit/50 p-4 text-[13px] text-ink-2">
       <p><span className=" text-crit">Could not load data.</span> {message}</p>
       {onRetry && <Button variant="secondary" onClick={onRetry}>Retry</Button>}
     </div>
@@ -107,8 +85,7 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
 
 export function EmptyState({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-line-strong px-4 py-8 text-center">
-      <Sparkle size={20} className="mb-2" />
+    <div className="flex flex-col items-center justify-center border border-dashed border-line px-4 py-8 text-center">
       <p className="text-[13px] text-ink-2">{title}</p>
       {children && <div className="mt-1 max-w-md text-[12px] text-muted">{children}</div>}
     </div>
@@ -119,13 +96,13 @@ export function Button({ children, onClick, variant = "primary", disabled, type 
   children: ReactNode; onClick?: () => void; variant?: "primary" | "secondary" | "ghost"; disabled?: boolean; type?: "button" | "submit"; title?: string; ariaLabel?: string; size?: "sm" | "md";
 }) {
   const cls = {
-    primary: "border-line-strong text-ink hover:border-ink hover:text-white",
-    secondary: "border-line text-ink-2 hover:border-line-strong hover:text-ink",
+    primary: "border-white/55 text-ink hover:border-white hover:text-white",
+    secondary: "border-white/25 text-ink-2 hover:border-white/55 hover:text-ink",
     ghost: "border-transparent text-sub hover:text-ink",
   }[variant];
   return (
     <button type={type} title={title} aria-label={ariaLabel} disabled={disabled} onClick={onClick}
-      className={`pressable inline-flex items-center justify-center gap-1.5 rounded-full border tracking-[0.02em] disabled:cursor-not-allowed disabled:border-line disabled:text-muted ${size === "sm" ? "h-7 px-3 text-[12px]" : "h-[34px] px-4 text-[13px]"} ${cls}`}>
+      className={`pressable press-burst inline-flex items-center justify-center gap-2 border uppercase tracking-[0.06em] disabled:cursor-not-allowed disabled:border-line disabled:text-muted ${size === "sm" ? "h-7 px-3 text-[11px]" : "h-9 px-4 text-[12px]"} ${cls}`}>
       {children}
     </button>
   );
@@ -133,9 +110,9 @@ export function Button({ children, onClick, variant = "primary", disabled, type 
 
 /** Classes for router links that should look like a primary button or a text link. */
 export const linkButtonCls = "pressable pill";
-/** Trailing arrow used on navigational pills (Cosmos ghost pill). */
-export const Arrow = () => <span aria-hidden className="arrow text-[14px] leading-none">→</span>;
-export const textLinkCls = "text-[12.5px] text-accent-ink underline-offset-4 hover:text-white hover:underline";
+/** Trailing ↗ on outlined buttons, as in the reference. */
+export const Arrow = () => <span aria-hidden className="arrow text-[14px] leading-none">↗</span>;
+export const textLinkCls = "link-caps";
 
 export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
   return (
@@ -173,13 +150,13 @@ export function Segmented<T extends string>({ value, onChange, options, ariaLabe
   const group = useId();
   const reduce = useReducedMotion();
   return (
-    <div role="radiogroup" aria-label={ariaLabel} className={`inline-flex rounded-full border border-line p-0.5 ${size === "sm" ? "h-7" : "h-[34px]"}`}>
+    <div role="radiogroup" aria-label={ariaLabel} className={`inline-flex border border-white/25 ${size === "sm" ? "h-7" : "h-9"}`}>
       {options.map((o) => (
         <button key={o.value} type="button" role="radio" aria-checked={value === o.value} disabled={o.disabled}
           onClick={() => onChange(o.value)}
-          className={`pressable relative rounded-full disabled:text-muted/60 ${size === "sm" ? "px-2.5 text-[11.5px]" : "px-3.5 text-[12.5px]"} ${value === o.value ? "text-white" : "text-sub hover:text-ink"}`}>
+          className={`pressable relative disabled:text-muted/60 ${size === "sm" ? "px-2.5 text-[11.5px]" : "px-3.5 text-[12.5px]"} ${value === o.value ? "text-black" : "text-sub hover:text-ink"}`}>
           {value === o.value && (
-            <motion.span layoutId={`seg-${group}`} aria-hidden className="absolute inset-0 rounded-full bg-raised-2"
+            <motion.span layoutId={`seg-${group}`} aria-hidden className="absolute inset-0 bg-[#ededed]"
               transition={reduce ? { duration: 0 } : { type: "spring", bounce: 0, duration: 0.3 }} />
           )}
           <span className="relative">{o.label}</span>
@@ -246,11 +223,11 @@ export function Badge({ children, className = "", title }: { children: ReactNode
   return <span title={title} className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] ${className}`}>{children}</span>;
 }
 
-/** Mono uppercase tag, outlined in the colour of its meaning. */
+/** Small uppercase tag, outlined in the colour of its meaning. */
 export function Tag({ children, color, className = "" }: { children: ReactNode; color?: string; className?: string }) {
   return (
-    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-[1px] font-mono text-[10px] uppercase tracking-[0.14em] ${color ? "" : "border-line-strong text-sub"} ${className}`}
-      style={color ? { color, borderColor: `${color}66` } : undefined}>
+    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap border px-1.5 py-px text-[10px] uppercase tracking-[0.06em] ${color ? "" : "border-white/30 text-sub"} ${className}`}
+      style={color ? { color, borderColor: `${color}77` } : undefined}>
       {color && <span className="status-dot !h-[5px] !w-[5px]" aria-hidden />}
       {children}
     </span>
