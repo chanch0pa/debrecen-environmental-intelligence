@@ -166,7 +166,7 @@ The score from 0 to 100 is mostly about how complete and valid the data is (65 p
 | Machine learning | scikit-learn |
 | Database | SQLite |
 | Reports | ReportLab (PDF), CSV |
-| Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, Recharts, Leaflet, Motion |
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, Recharts, Leaflet, Motion; Geist and Silkscreen fonts |
 | Tests | Pytest, Vitest, Playwright |
 | Running it | Docker, Docker Compose |
 
