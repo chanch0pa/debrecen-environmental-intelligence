@@ -47,7 +47,11 @@ test("overview shows measured pollutants with freshness and sources", async ({ p
   await page.getByRole("button", { name: /System notifications/ }).click();
   await expect(page.getByText("Data sources", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
-  if (SHOTS) await page.waitForLoadState("networkidle").catch(() => undefined); // map tiles (external)
+  if (SHOTS) {
+    await page.waitForLoadState("networkidle").catch(() => undefined); // map tiles (external)
+    await page.locator(":focus").evaluate((el) => (el as HTMLElement).blur()).catch(() => undefined);
+    await page.evaluate(() => window.scrollTo(0, 0));
+  }
   await shot(page, "overview");
   expect(problems).toEqual([]);
 });
@@ -173,6 +177,7 @@ test("layout is usable on a phone-sized screen", async ({ page }) => {
   const problems = watch(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
+  await page.waitForLoadState("networkidle"); // let the overview's map request finish before leaving the page
   await page.getByRole("button", { name: "Open navigation" }).click();
   await page.getByRole("dialog").or(page.getByLabel("Navigation menu")).getByRole("link", { name: "Anomalies" }).click();
   await expect(page.getByRole("heading", { name: "Anomaly detection" })).toBeVisible();
