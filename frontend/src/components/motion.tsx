@@ -7,7 +7,7 @@
  * - No idle wobble: anything that keeps moving carries information (ticking counts, timers).
  * - Reduced motion: no movement, opacity only, numbers jump to their value.
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { animate, motion, useReducedMotion } from "motion/react";
 
 /** cubic-bezier(0.23, 1, 0.32, 1): strong ease-out for UI entrances. */
@@ -46,19 +46,25 @@ export function usePlayOnce(key: string): boolean {
   return play;
 }
 
-/** Fires once when the element first scrolls into view (false forever where IO is unavailable). */
-export function useInViewOnce<T extends Element>(margin = "-60px"): [React.RefObject<T | null>, boolean] {
-  const ref = useRef<T>(null);
+/**
+ * Fires once when the element first scrolls into view (false forever where IO is unavailable).
+ * Returns a callback ref (so observing starts whenever the element mounts, even late), the flag,
+ * and an object ref for imperative access.
+ */
+export function useInViewOnce<T extends Element>(margin = "-60px"): [(node: T | null) => void, boolean, React.RefObject<T | null>] {
+  const obj = useRef<T | null>(null);
+  const [el, setEl] = useState<T | null>(null);
   const [seen, setSeen] = useState(false);
+  const ref = useCallback((node: T | null) => { obj.current = node; setEl(node); }, []);
   useEffect(() => {
-    if (!canObserve() || !ref.current || seen) return;
+    if (!canObserve() || !el || seen) return;
     const io = new IntersectionObserver((es) => {
       if (es.some((e) => e.isIntersecting)) { setSeen(true); io.disconnect(); }
     }, { rootMargin: `0px 0px ${margin} 0px` });
-    io.observe(ref.current);
+    io.observe(el);
     return () => io.disconnect();
-  }, [margin, seen]);
-  return [ref, seen];
+  }, [el, margin, seen]);
+  return [ref, seen, obj];
 }
 
 /**
@@ -67,6 +73,7 @@ export function useInViewOnce<T extends Element>(margin = "-60px"): [React.RefOb
  */
 export function Reveal({ children, kind = "rise", delay = 0, play = true, className = "", as = "div", ...rest }: {
   children: ReactNode; kind?: "rise" | "wipe" | "fade"; delay?: number; play?: boolean; className?: string; as?: "div" | "li" | "section";
+  role?: string;
   [attr: `data-${string}` | `aria-${string}`]: string | undefined;
 }) {
   const reduce = useReducedMotion();
@@ -80,7 +87,7 @@ export function Reveal({ children, kind = "rise", delay = 0, play = true, classN
     : kind === "wipe" ? { clipPath: "inset(0 0% 0 0)" }
     : { opacity: 1, y: 0 };
   return (
-    <M ref={ref as React.Ref<HTMLDivElement>} className={className} {...rest} initial={hidden} animate={seen ? shown : hidden}
+    <M ref={ref as unknown as React.Ref<HTMLDivElement>} className={className} {...rest} initial={hidden} animate={seen ? shown : hidden}
       transition={{ duration: kind === "wipe" ? 0.7 : 0.45, ease: kind === "wipe" ? EASE_IN_OUT : EASE_OUT, delay }}>
       {children}
     </M>
@@ -96,13 +103,13 @@ export function CountUp({ value, format, className = "", duration = 0.9, fromZer
   value: number | null | undefined; format: (v: number) => string; className?: string; duration?: number; fromZero?: boolean;
 }) {
   const reduce = useReducedMotion();
-  const [ref, seen] = useInViewOnce<HTMLSpanElement>("0px");
+  const [ref, seen, obj] = useInViewOnce<HTMLSpanElement>("0px");
   const prev = useRef<number | null>(null);
   const final = value == null ? "—" : format(value);
   // Animated only in real browsers; elsewhere (tests, no IntersectionObserver) it is plain text.
   const [animated] = useState(() => canObserve() && !reduce && value != null);
   useEffect(() => {
-    const el = ref.current;
+    const el = obj.current;
     if (!el || value == null || !seen) return;
     const from = prev.current ?? (fromZero ? 0 : value);
     prev.current = value;
@@ -113,55 +120,12 @@ export function CountUp({ value, format, className = "", duration = 0.9, fromZer
       onComplete: () => { el.textContent = format(value); },
     });
     return () => controls.stop();
-  }, [value, seen, reduce, duration, fromZero, format, ref]);
+  }, [value, seen, reduce, duration, fromZero, format, obj]);
   if (!animated) return <span ref={ref} className={className}>{final}</span>;
   return (
     <span className={className}>
       <span ref={ref} aria-hidden>{fromZero && value != null ? format(0) : final}</span>
       <span className="sr-only">{final}</span>
-    </span>
-  );
-}
-
-/**
- * Waterfall entry (HyperFrames §6, adapted for the web): words rise from below their own line
- * box, overlapping, with shrinking gaps. The climax word waits a short "dramatic comma" and
- * travels furthest. Reduced motion: the line fades in as one piece.
- */
-export function Waterfall({ words, play, climax, className = "" }: {
-  words: { text: string; color?: string }[]; play: boolean; climax?: number; className?: string;
-}) {
-  const reduce = useReducedMotion();
-  if (!play) return <span className={className}>{words.map((w, i) => <span key={i} style={w.color ? { color: w.color } : undefined}>{w.text}{i < words.length - 1 ? " " : ""}</span>)}</span>;
-  if (reduce) {
-    return (
-      <motion.span className={className} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.4 }}>
-        {words.map((w, i) => <span key={i} style={w.color ? { color: w.color } : undefined}>{w.text}{i < words.length - 1 ? " " : ""}</span>)}
-      </motion.span>
-    );
-  }
-  let t = 0.05;
-  const gaps = [0, 0.07, 0.06, 0.05, 0.045, 0.04, 0.035];
-  return (
-    <span className={className}>
-      {words.map((w, i) => {
-        if (i > 0) t += gaps[Math.min(i, gaps.length - 1)];
-        const isClimax = i === climax;
-        const delay = isClimax ? t + 0.22 : t;
-        if (isClimax) t += 0.22;
-        return (
-          <span key={i}>
-            <span className="inline-block overflow-hidden pb-[0.12em] align-bottom" style={{ marginBottom: "-0.12em" }}>
-              <motion.span className="inline-block will-change-transform" style={w.color ? { color: w.color } : undefined}
-                initial={{ y: isClimax ? "115%" : "105%" }} animate={{ y: "0%" }}
-                transition={{ duration: isClimax ? 0.75 : 0.6, ease: EASE_EXPO, delay }}>
-                {w.text}
-              </motion.span>
-            </span>
-            {i < words.length - 1 ? " " : ""}
-          </span>
-        );
-      })}
     </span>
   );
 }
@@ -174,4 +138,103 @@ export function useNow(ms = 30_000): number {
     return () => clearInterval(id);
   }, [ms]);
   return now;
+}
+
+const live = () => canObserve() && !(typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+
+/**
+ * Pixel scramble for pixel-type titles and figures: when it comes into view, each character
+ * cycles through pixel glyphs and settles left to right, like a dot-matrix display locking in.
+ * Screen readers and tests get the final text only.
+ */
+const GLYPHS = "0123456789#%+/<>=*";
+export function ScrambleText({ text, className = "", delay = 0, duration = 700 }: { text: string; className?: string; delay?: number; duration?: number }) {
+  const [ref, seen, obj] = useInViewOnce<HTMLSpanElement>("0px");
+  const [animated] = useState(live);
+  useEffect(() => {
+    const el = obj.current;
+    if (!animated || !seen || !el) return;
+    let raf = 0;
+    const t0 = performance.now() + delay * 1000;
+    const tick = (now: number) => {
+      const p = Math.max(0, (now - t0) / duration);
+      el.textContent = [...text].map((ch, i) => {
+        if (ch === " " || p >= 1) return ch;
+        const settle = (i + 1) / text.length;
+        return p >= settle ? ch : GLYPHS[Math.floor(Math.random() * GLYPHS.length)];
+      }).join("");
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [animated, seen, text, delay, duration, obj]);
+  if (!animated) return <span className={className}>{text}</span>;
+  return (
+    <span className={className}>
+      <span ref={ref} aria-hidden className="inline-block min-w-[1ch]">{seen ? text.replace(/\S/g, "\u00a0") : text.replace(/\S/g, "\u00a0")}</span>
+      <span className="sr-only">{text}</span>
+    </span>
+  );
+}
+
+/** Headline words that rise out of their own line box, one after another. */
+export function WordsUp({ text, className = "", delay = 0 }: { text: string; className?: string; delay?: number }) {
+  const reduce = useReducedMotion();
+  const [ref, seen] = useInViewOnce<HTMLSpanElement>("0px");
+  if (!canObserve() || reduce) return <span className={className}>{text}</span>;
+  const words = text.split(" ");
+  return (
+    <span ref={ref} className={className} aria-label={text} role="text">
+      {words.map((w, i) => (
+        <span key={i} aria-hidden>
+          <span className="inline-block overflow-hidden pb-[0.1em] align-bottom" style={{ marginBottom: "-0.1em" }}>
+            <motion.span className="inline-block" initial={{ y: "110%" }} animate={seen ? { y: "0%" } : { y: "110%" }}
+              transition={{ duration: 0.7, ease: EASE_EXPO, delay: delay + staggerDelay(i) * 1.6 }}>{w}</motion.span>
+          </span>
+          {i < words.length - 1 ? " " : ""}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** A dotted rule that draws itself from the left when it scrolls into view. */
+export function DotsRule({ className = "" }: { className?: string }) {
+  const reduce = useReducedMotion();
+  const [ref, seen] = useInViewOnce<HTMLDivElement>("0px");
+  if (!canObserve()) return <div className={`dots-x ${className}`} />;
+  return (
+    <motion.div ref={ref as unknown as React.Ref<HTMLDivElement>} className={`dots-x origin-left ${className}`}
+      initial={reduce ? { opacity: 0 } : { scaleX: 0 }} animate={seen ? (reduce ? { opacity: 1 } : { scaleX: 1 }) : undefined}
+      transition={{ duration: 0.9, ease: EASE_IN_OUT }} />
+  );
+}
+
+/**
+ * Pixel burst: on pressing a button, a few square pixels fly out from the press point and fade.
+ * Feedback that the press landed; colour follows the button text. Skipped under reduced motion.
+ */
+export function usePixelBurst() {
+  useEffect(() => {
+    if (typeof window === "undefined" || !document.body.animate) return;
+    const onDown = (e: PointerEvent) => {
+      if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+      const btn = (e.target as Element | null)?.closest?.(".pill, .press-burst");
+      if (!btn) return;
+      const color = getComputedStyle(btn).color;
+      for (let i = 0; i < 8; i++) {
+        const px = document.createElement("span");
+        const a = (Math.PI * 2 * i) / 8 + (Math.random() - 0.5) * 0.5;
+        const d = 18 + Math.random() * 14;
+        Object.assign(px.style, { position: "fixed", left: `${e.clientX - 2}px`, top: `${e.clientY - 2}px`, width: "4px", height: "4px", background: color, pointerEvents: "none", zIndex: "2000" });
+        document.body.appendChild(px);
+        px.animate([
+          { transform: "translate(0,0)", opacity: 1 },
+          { transform: `translate(${Math.cos(a) * d}px, ${Math.sin(a) * d}px)`, opacity: 0 },
+        ], { duration: 420 + Math.random() * 120, easing: "steps(6)", fill: "forwards" }).onfinish = () => px.remove();
+      }
+    };
+    window.addEventListener("pointerdown", onDown, { passive: true });
+    return () => window.removeEventListener("pointerdown", onDown);
+  }, []);
 }
