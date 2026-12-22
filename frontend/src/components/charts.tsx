@@ -1,8 +1,8 @@
-import { useMemo, useState, type ReactNode } from "react";
-import { motion, useReducedMotion } from "motion/react";
-import { EASE_OUT, useInViewOnce } from "./motion";
+import { useMemo, useState } from "react";
+import { motion } from "motion/react";
+import { EASE_EXPO, EASE_OUT, PlotReveal, staggerDelay, useInViewOnce, useLive } from "./motion";
 import {
-  Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ReferenceArea, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart,
+  Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceArea, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart,
   Tooltip, XAxis, YAxis, ZAxis,
 } from "recharts";
 import { fmtDateTime, fmtNum, fmtTick } from "../utils/format";
@@ -24,11 +24,11 @@ export interface ChartSeries {
 
 export function TooltipBox({ title, rows }: { title: string; rows: { name: string; color: string; value: string }[] }) {
   return (
-    <div className="glass-float rounded-lg px-3 py-2 text-[12px]">
+    <div className="glass-float px-3 py-2 text-[12px]">
       <div className="mb-1 text-ink">{title}</div>
       {rows.map((r) => (
         <div key={r.name} className="flex items-center gap-2 text-ink-2">
-          <span className="h-0.5 w-3 rounded" style={{ background: r.color }} aria-hidden />
+          <span className="h-0.5 w-3" style={{ background: r.color }} aria-hidden />
           <span className="text-sub">{r.name}</span>
           <span className="num ml-auto pl-3 text-ink">{r.value}</span>
         </div>
@@ -49,16 +49,6 @@ export function Legend({ items }: { items: { name: string; color: string; dashed
       ))}
     </ul>
   );
-}
-
-/**
- * Reveals plotted data when it first comes into view and whenever it changes (new pollutant,
- * period or resolution). Time series wipe left to right, the way time runs; bar charts rise from
- * their baseline. Purpose: show where new data came from instead of swapping it in a flash.
- */
-function DataReveal({ children }: { signature?: string; direction?: "x" | "y"; children: ReactNode }) {
-  // Charts appear at once: data the user reads does not move for style.
-  return <div>{children}</div>;
 }
 
 const seriesSignature = (series: ChartSeries[]) =>
@@ -86,7 +76,7 @@ export function TimeChart({ series, unit, resolution = "hour", height = 280, ref
   return (
     <div role="img" aria-label={ariaLabel}>
       <Legend items={series.map((s) => ({ name: s.name, color: s.color, dashed: s.dashed }))} />
-      <DataReveal signature={seriesSignature(series)}>
+      <PlotReveal signature={seriesSignature(series)}>
       <ResponsiveContainer width="100%" height={height}>
         <LineChart data={rows} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
           <CartesianGrid stroke={GRID} vertical={false} />
@@ -111,7 +101,7 @@ export function TimeChart({ series, unit, resolution = "hour", height = 280, ref
           ))}
         </LineChart>
       </ResponsiveContainer>
-      </DataReveal>
+      </PlotReveal>
     </div>
   );
 }
@@ -133,6 +123,7 @@ export function ProfileChart({ data, unit, xLabels, color = ACCENT, height = 200
   );
   return (
     <div role="img" aria-label={ariaLabel}>
+      <PlotReveal signature={data.map((d) => d.mean ?? "").join(",")}>
       <ResponsiveContainer width="100%" height={height}>
         {kind === "bar" ? (
           <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
@@ -140,7 +131,7 @@ export function ProfileChart({ data, unit, xLabels, color = ACCENT, height = 200
             <XAxis dataKey="key" tick={tick} stroke={AXIS} tickFormatter={label} />
             <YAxis tick={tick} stroke={AXIS} width={44} />
             {tooltip}
-            <Bar dataKey="mean" fill={color} fillOpacity={0.75} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+            <Bar dataKey="mean" fill={color} fillOpacity={0.75} isAnimationActive={false} />
           </BarChart>
         ) : (
           <LineChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
@@ -154,6 +145,7 @@ export function ProfileChart({ data, unit, xLabels, color = ACCENT, height = 200
           </LineChart>
         )}
       </ResponsiveContainer>
+      </PlotReveal>
     </div>
   );
 }
@@ -164,6 +156,7 @@ export function ScatterPlot({ points, xLabel, yLabel, height = 260, ariaLabel }:
   const data = points.map(([x, y]) => ({ x, y }));
   return (
     <div role="img" aria-label={ariaLabel}>
+      <PlotReveal signature={`${xLabel}|${yLabel}|${points.length}|${points[0] ?? ""}`}>
       <ResponsiveContainer width="100%" height={height}>
         <ScatterChart margin={{ top: 8, right: 12, bottom: 18, left: 0 }}>
           <CartesianGrid stroke={GRID} />
@@ -180,6 +173,7 @@ export function ScatterPlot({ points, xLabel, yLabel, height = 260, ariaLabel }:
           <Scatter data={data} fill={ACCENT} fillOpacity={0.4} isAnimationActive={false} />
         </ScatterChart>
       </ResponsiveContainer>
+      </PlotReveal>
     </div>
   );
 }
@@ -193,6 +187,9 @@ function divergingColor(v: number | null): string {
   const mix = (c: number, i: number) => Math.round(base[i] + (c - base[i]) * a);
   return `rgb(${mix(r, 0)}, ${mix(g, 1)}, ${mix(b, 2)})`;
 }
+
+/** Strong negative cells are light grey, so their figures turn black. */
+const cellInk = (v: number | null) => (v === null ? "#5f5f5f" : v <= -0.42 ? "#000" : "#ededed");
 
 export function CorrelationMatrix({ labels, matrix }: { labels: string[]; matrix: (number | null)[][] }) {
   const [hover, setHover] = useState<[number, number] | null>(null);
@@ -213,8 +210,8 @@ export function CorrelationMatrix({ labels, matrix }: { labels: string[]; matrix
               {row.map((v, j) => (
                 <td key={j} onMouseEnter={() => setHover([i, j])} onMouseLeave={() => setHover(null)}
                   title={`${labels[i]} × ${labels[j]}: ρ = ${v === null ? "n/a" : v.toFixed(2)}`}
-                  className={`num h-11 w-11 rounded text-center ${hover && (hover[0] === i && hover[1] === j) ? "ring-2 ring-accent" : ""}`}
-                  style={{ background: divergingColor(v), color: v === null ? "#5f5f5f" : "#ededed" }}>
+                  className={`matrix-cell num h-11 w-11 text-center transition-opacity duration-150 ${hover && hover[0] !== i && hover[1] !== j ? "opacity-35" : ""}`}
+                  style={{ background: divergingColor(v), color: cellInk(v), "--d": i + j } as React.CSSProperties}>
                   {v === null ? "–" : v.toFixed(2)}
                 </td>
               ))}
@@ -224,9 +221,9 @@ export function CorrelationMatrix({ labels, matrix }: { labels: string[]; matrix
       </table>
       <div className="mt-2 flex items-center gap-2 text-[11px] text-sub">
         <span>−1</span>
-        <span className="h-2 w-40 rounded" style={{ background: `linear-gradient(90deg, ${divergingColor(-1)}, ${divergingColor(0)}, ${divergingColor(1)})` }} aria-hidden />
+        <span className="h-2 w-40" style={{ background: `linear-gradient(90deg, ${divergingColor(-1)}, ${divergingColor(0)}, ${divergingColor(1)})` }} aria-hidden />
         <span>+1</span>
-        <span className="ml-2">Spearman ρ (negative = blue, positive = red)</span>
+        <span className="ml-2">Spearman ρ (negative = white, positive = red)</span>
       </div>
     </div>
   );
@@ -242,12 +239,16 @@ export function WindRose({ data, unit }: { data: { sector: string; mean: number 
     return `M${c},${c} L${c + r * Math.cos(a0)},${c + r * Math.sin(a0)} A${r},${r} 0 0 1 ${c + r * Math.cos(a1)},${c + r * Math.sin(a1)} Z`;
   };
   const h = hover !== null ? data[hover] : null;
+  const live = useLive();
+  const [ref, seen] = useInViewOnce<SVGSVGElement>("-40px");
   return (
-    <div className="flex flex-col items-center gap-2 sm:flex-row sm:items-start">
-      <svg viewBox={`0 0 ${size} ${size}`} className="h-60 w-60" role="img" aria-label="Mean concentration by wind direction">
+    <div className="flex flex-col items-center gap-6 xl:min-h-[600px] xl:justify-center">
+      <svg ref={ref} viewBox={`0 0 ${size} ${size}`} className="h-auto w-full max-w-[420px]" role="img" aria-label="Mean concentration by wind direction">
         {[0.25, 0.5, 0.75, 1].map((f) => <circle key={f} cx={c} cy={c} r={rMax * f} fill="none" stroke={GRID} />)}
         {data.map((d, i) => (
-          <path key={d.sector} d={wedge(i, d.mean ? (d.mean / max) * rMax : 0)} fill={ACCENT} fillOpacity={hover === i ? 0.85 : 0.42}
+          <motion.path key={`${d.sector}-${d.mean}`} d={wedge(i, d.mean ? (d.mean / max) * rMax : 0)} fill={ACCENT} fillOpacity={hover === i ? 0.95 : 0.5}
+            style={{ transformBox: "view-box", transformOrigin: "center" }} initial={live ? { scale: 0 } : false} animate={!live || seen ? { scale: 1 } : undefined}
+            transition={{ duration: 0.6, ease: EASE_EXPO, delay: staggerDelay(i) }}
             stroke="#000" strokeWidth={1} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} />
         ))}
         {["N", "E", "S", "W"].map((s, k) => {
@@ -255,28 +256,27 @@ export function WindRose({ data, unit }: { data: { sector: string; mean: number 
           return <text key={s} x={c + (rMax + 14) * Math.cos(a)} y={c + (rMax + 14) * Math.sin(a) + 4} textAnchor="middle" fontSize="11" fill={INK2}>{s}</text>;
         })}
       </svg>
-      <div className="min-h-16 text-[12px] text-sub" aria-live="polite">
+      <div className="min-h-16 max-w-[420px] text-center text-[12px] text-sub" aria-live="polite">
         {h ? (
           <>
             <div className=" text-ink">Wind from {h.sector}</div>
             <div>Mean: {fmtNum(h.mean)} {unit}</div>
             <div>{h.n} hours ({fmtNum(h.frequency_pct, 1)} % of non-calm hours)</div>
           </>
-        ) : <p className="max-w-48">Wedge length = mean concentration when wind blows from that direction. Hover a wedge for values. Calm hours (&lt; 0.5 m/s) excluded.</p>}
+        ) : <p>Wedge length = mean concentration when wind blows from that direction. Hover a wedge for values. Calm hours (&lt; 0.5 m/s) excluded.</p>}
       </div>
     </div>
   );
 }
 
 export function Sparkline({ points, color = ACCENT, width = 120, height = 32, delay = 0 }: { points: [string, number | null][]; color?: string; width?: number; height?: number; delay?: number }) {
-  const reduce = useReducedMotion();
+  const live = useLive();
   const [ref, seen] = useInViewOnce<SVGSVGElement>("0px");
   const vals = points.map((p) => p[1]).filter((v): v is number => v !== null);
   if (vals.length < 2) return null;
   const min = Math.min(...vals), max = Math.max(...vals), w = width, h = height;
   const d = points.map((p, i) => (p[1] === null ? null : `${(i / (points.length - 1)) * w},${h - 2 - ((p[1] - min) / (max - min || 1)) * (h - 4)}`))
     .reduce<string>((acc, pt) => (pt === null ? acc + " " : acc + (acc === "" || acc.endsWith(" ") ? "M" : "L") + pt), "");
-  const live = typeof window !== "undefined" && "IntersectionObserver" in window && !reduce;
   return (
     <svg ref={ref} width={w} height={h} aria-hidden className="overflow-visible">
       {live
@@ -288,9 +288,12 @@ export function Sparkline({ points, color = ACCENT, width = 120, height = 32, de
 }
 
 export function HBar({ value, max, color }: { value: number; max: number; color: string }) {
+  const live = useLive();
+  const [ref, seen] = useInViewOnce<HTMLDivElement>("0px");
+  const share = Math.max(0, Math.min(1, value / (max || 1)));
   return (
-    <div className="h-1.5 w-full rounded-full bg-raised" aria-hidden>
-      <div className="h-1.5 rounded-full" style={{ width: `${Math.max(0, Math.min(100, (value / (max || 1)) * 100))}%`, background: color }} />
+    <div ref={ref} className="h-1.5 w-full bg-raised-2" aria-hidden>
+      <div className="h-1.5 w-full origin-left transition-transform duration-1000 [transition-timing-function:var(--ease-out)]" style={{ transform: `scaleX(${live && !seen ? 0 : share})`, background: color }} />
     </div>
   );
 }
@@ -304,6 +307,7 @@ export function MultiProfileChart({ series, unit, height = 200, ariaLabel, xLabe
   return (
     <div role="img" aria-label={ariaLabel}>
       <Legend items={series.map((s) => ({ name: s.name, color: s.color }))} />
+      <PlotReveal signature={series.map((x) => x.data.map((d) => d.mean ?? "").join(",")).join("|")}>
       <ResponsiveContainer width="100%" height={height}>
         <LineChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
           <CartesianGrid stroke={GRID} vertical={false} />
@@ -314,60 +318,33 @@ export function MultiProfileChart({ series, unit, height = 200, ariaLabel, xLabe
           {series.map((s) => <Line key={s.name} dataKey={s.name} stroke={s.color} strokeWidth={2} dot={false} isAnimationActive={false} />)}
         </LineChart>
       </ResponsiveContainer>
+      </PlotReveal>
     </div>
   );
 }
 
-/** Latest value of each pollutant as a share of its primary comparable reference value. */
-export function RefBars({ rows, height = 200, ariaLabel }: {
-  rows: { name: string; ratio: number; detail: string }[]; height?: number; ariaLabel: string;
-}) {
-  const max = Math.max(1.2, ...rows.map((r) => r.ratio));
-  const data = rows.map((r) => ({ ...r, pct: r.ratio * 100 }));
-  return (
-    <div role="img" aria-label={ariaLabel}>
-      <ResponsiveContainer width="100%" height={height}>
-        <BarChart data={data} layout="vertical" margin={{ top: 4, right: 16, bottom: 0, left: 0 }} barCategoryGap={6}>
-          <CartesianGrid stroke={GRID} horizontal={false} />
-          <XAxis type="number" domain={[0, Math.ceil(max * 10) * 10]} tick={tick} stroke={AXIS} tickFormatter={(v: number) => `${v}%`} />
-          <YAxis type="category" dataKey="name" tick={{ ...tick, fill: "#bdbdbd" }} stroke={AXIS} width={52} />
-          <ReferenceLine x={100} stroke="#e5534b" strokeOpacity={0.7} strokeDasharray="3 3" label={{ value: "100 %", position: "top", fontSize: 10, fill: "#e5534b" }} />
-          <Tooltip cursor={{ fill: "rgba(255,255,255,0.05)" }} content={({ active, payload }) => active && payload?.length ? (
-            <TooltipBox title={String(payload[0].payload.name)} rows={[
-              { name: "Share of reference", color: ACCENT, value: `${fmtNum(payload[0].payload.pct, 0)} %` },
-              { name: "Basis", color: "transparent", value: String(payload[0].payload.detail) },
-            ]} />) : null} />
-          <Bar dataKey="pct" radius={[0, 4, 4, 0]} isAnimationActive={false} barSize={12}>
-            {data.map((d) => <Cell key={d.name} fill={d.ratio > 1 ? "#e5534b" : d.ratio > 0.75 ? "#e6b04a" : ACCENT} fillOpacity={0.8} />)}
-          </Bar>
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
-  );
-}
-
-/** Weekly event counts stacked by category (colours carry meaning and are named in the legend). */
+/** Event counts stacked by category (colours carry meaning and are named in the legend). */
 export function WeeklyStack({ rows, keys, height = 200, ariaLabel }: {
   rows: Record<string, number | string>[]; keys: { key: string; name: string; color: string }[]; height?: number; ariaLabel: string;
 }) {
   return (
     <div role="img" aria-label={ariaLabel}>
       <Legend items={keys.map((k) => ({ name: k.name, color: k.color }))} />
-      <DataReveal signature={`${rows.length}:${String(rows[0]?.label ?? "")}`} direction="y">
+      <PlotReveal signature={rows.map((r) => keys.map((k) => r[k.key]).join(",")).join("|")}>
       <ResponsiveContainer width="100%" height={height}>
         <BarChart data={rows} margin={{ top: 4, right: 8, bottom: 0, left: 0 }} barCategoryGap={2}>
           <CartesianGrid stroke={GRID} vertical={false} />
           <XAxis dataKey="label" tick={tick} stroke={AXIS} minTickGap={24} />
           <YAxis tick={tick} stroke={AXIS} width={28} allowDecimals={false} />
           <Tooltip cursor={{ fill: "rgba(255,255,255,0.05)" }} content={({ active, payload, label }) => active && payload?.length ? (
-            <TooltipBox title={`Week of ${label}`} rows={payload.map((p) => ({ name: String(p.name), color: String(p.color), value: String(p.value) }))} />) : null} />
-          {keys.map((k, i) => (
+            <TooltipBox title={String(label)} rows={payload.map((p) => ({ name: String(p.name), color: String(p.color), value: String(p.value) }))} />) : null} />
+          {keys.map((k) => (
             <Bar key={k.key} dataKey={k.key} name={k.name} stackId="a" fill={k.color} fillOpacity={0.85} isAnimationActive={false}
-              radius={i === keys.length - 1 ? [3, 3, 0, 0] : undefined} stroke="#000" strokeWidth={2} />
+              stroke="#000" strokeWidth={2} />
           ))}
         </BarChart>
       </ResponsiveContainer>
-      </DataReveal>
+      </PlotReveal>
     </div>
   );
 }

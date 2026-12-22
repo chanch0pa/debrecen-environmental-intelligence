@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { useApi } from "../hooks/useApi";
 import { useApp } from "../hooks/AppContext";
 import type { AnomalyEvent, AnomalySummary, Category, Paged } from "../types/api";
@@ -8,6 +8,8 @@ import { CATEGORY_META, CONFIDENCE_META, POLLUTANT_LABEL } from "../utils/domain
 import { fmtDate, fmtDateTime, fmtNum, fmtPct } from "../utils/format";
 import { Button, Card, EmptyState, ErrorState, Loading, Notice, PageHeader, Pagination, Select, Tag } from "../components/ui";
 import { TimeChart, WeeklyStack } from "../components/charts";
+import { CountText, EASE_OUT, Reveal } from "../components/motion";
+import { useReduced } from "../utils/motionPref";
 import { ACCENT } from "../utils/domain";
 
 const WEATHER_LABEL: Record<string, [string, string]> = {
@@ -36,6 +38,7 @@ function YearTimeline({ s }: { s: AnomalySummary }) {
 
 export default function AnomaliesPage() {
   const { dataStations } = useApp();
+  const reduce = useReduced();
   const [params, setParams] = useSearchParams();
   const selectedId = params.get("id");
   const [station, setStation] = useState("");
@@ -64,23 +67,22 @@ export default function AnomaliesPage() {
       {summary.data && <Notice tone="warn">{summary.data.method.disclaimer}</Notice>}
 
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+        <Reveal className="rows-in grid grid-cols-2 gap-2.5 sm:grid-cols-4">
           {(["A", "B", "D", "C"] as const).map((c) => (
             <button key={c} type="button" onClick={() => { setCategory(category === c ? "A,B,D" : c); setOffset(0); }}
-              className={`panel panel-interactive pressable p-3 text-left ${category === c ? "!border-accent/70" : ""}`}
-              aria-pressed={category === c}>
-              <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.12em]" style={{ color: CATEGORY_META[c].color }}>
+              className="tile !flex flex-col p-4" aria-pressed={category === c}>
+              <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.06em]" style={{ color: CATEGORY_META[c].color }}>
                 <span className="status-dot !h-[6px] !w-[6px]" aria-hidden />Category {c}</div>
-              <div className="num mt-1.5 text-[26px] leading-none text-ink">{summary.data ? totals[c].toLocaleString("en-GB") : "–"}</div>
-              <div className="mt-1 text-[11.5px] leading-snug text-sub">{CATEGORY_META[c].label}</div>
+              <div className="pixel num mt-4 text-[32px] text-white">{summary.data ? <CountText text={totals[c].toLocaleString("en-GB")} /> : "–"}</div>
+              <div className="mt-auto pt-3 text-[12px] leading-snug text-sub">{CATEGORY_META[c].label}</div>
             </button>
           ))}
-        </div>
+        </Reveal>
         <Card title="Event timeline" subtitle="Detected events per year (all pollutants)">{summary.data ? <YearTimeline s={summary.data} /> : <Loading height={120} />}</Card>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-        <Card title="Detected events" subtitle={list.data ? `${list.data.total.toLocaleString("en-GB")} event(s)` : undefined} bodyClass="p-0" actions={<>
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+        <Card title="Detected events" subtitle={list.data ? `${list.data.total.toLocaleString("en-GB")} event(s)` : undefined} bodyClass="!px-0 !pb-0" actions={<>
           <Select ariaLabel="Pollutant" value={pollutant} onChange={(v) => { setPollutant(v); setOffset(0); }} options={[{ value: "", label: "All pollutants" }, ...pollutants.map((p) => ({ value: p, label: POLLUTANT_LABEL[p] }))]} />
           <Select ariaLabel="Category" value={category} onChange={(v) => { setCategory(v); setOffset(0); }} options={[{ value: "A,B,D", label: "Categories A, B, D" }, { value: "A", label: "A · Environmental" }, { value: "B", label: "B · Sensor / measurement" }, { value: "C", label: "C · Insufficient data" }, { value: "D", label: "D · Unusual, possibly valid" }, { value: "A,B,C,D", label: "All categories" }]} />
           <Select ariaLabel="Confidence" value={confidence} onChange={(v) => { setConfidence(v); setOffset(0); }} options={[{ value: "", label: "Any confidence" }, { value: "high", label: "High" }, { value: "medium", label: "Medium" }, { value: "low", label: "Low" }]} />
@@ -88,11 +90,13 @@ export default function AnomaliesPage() {
         </>}>
           {list.error ? <div className="p-4"><ErrorState message={list.error} onRetry={list.reload} /></div> : !list.data ? <Loading /> : list.data.items.length === 0 ? <div className="p-4"><EmptyState title="No events match these filters" /></div> : (
             <>
-              <ul className="divide-y divide-line">
+              <ul className="rows-in border-t border-line">
                 {list.data.items.map((e) => (
-                  <li key={e.id}>
+                  <li key={e.id} className="relative border-b border-line">
+                    {/* One bar for the whole list: it travels to the event you open */}
+                    {String(e.id) === selectedId && <motion.span layoutId="event-bar" aria-hidden className="absolute inset-y-0 left-0 z-10 w-[3px] bg-white" transition={reduce ? { duration: 0 } : { type: "spring", bounce: 0.15, duration: 0.5 }} />}
                     <button type="button" onClick={() => select(e.id)} aria-current={String(e.id) === selectedId}
-                      className={`pressable flex w-full flex-col gap-1 px-4 py-3 text-left hover:bg-accent/5 ${String(e.id) === selectedId ? "bg-accent/10" : ""}`}>
+                      className={`flex w-full cursor-pointer flex-col gap-1 px-5 py-3 text-left transition-[background-color,padding] duration-200 active:bg-white/15 ${String(e.id) === selectedId ? "bg-white/8 pl-6" : "hover:bg-white/4 hover:pl-6"}`}>
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-[14px] text-ink">{e.display}</span>
                         <CategoryBadge c={e.category} />
@@ -106,11 +110,12 @@ export default function AnomaliesPage() {
                   </li>
                 ))}
               </ul>
-              <div className="border-t border-line px-4 py-3"><Pagination total={list.data.total} limit={list.data.limit} offset={list.data.offset} onChange={setOffset} /></div>
+              <div className="px-5 py-4"><Pagination total={list.data.total} limit={list.data.limit} offset={list.data.offset} onChange={setOffset} /></div>
             </>
           )}
         </Card>
-        <div>
+        {/* Stays in view while you go through the list */}
+        <div className="xl:sticky xl:top-[88px] xl:max-h-[calc(100vh-104px)] xl:overflow-y-auto">
           {selectedId ? <AnomalyDetail id={selectedId} onClose={() => select(null)} /> : (
             <Card title="Event explanation"><EmptyState title="Select an event to see its explanation">Each event shows the observed value, its historical baseline, detection methods, data-quality context, weather conditions and a transparent confidence assessment.</EmptyState></Card>
           )}
@@ -124,7 +129,7 @@ export default function AnomaliesPage() {
 
 function AnomalyDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const { data, error } = useApi<AnomalyEvent>(`/api/anomalies/${encodeURIComponent(id)}`);
-  const reduce = useReducedMotion();
+  const reduce = useReduced();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // Single-column layout: the panel sits below the list, so bring it into view on selection.
@@ -132,8 +137,8 @@ function AnomalyDetail({ id, onClose }: { id: string; onClose: () => void }) {
   }, [id, reduce]);
   return (
     <AnimatePresence mode="wait">
-      <motion.div key={id} ref={ref} className="scroll-mt-16" initial={reduce ? { opacity: 0 } : { opacity: 0, y: 8 }} animate={reduce ? { opacity: 1 } : { opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-        transition={{ type: "spring", bounce: 0, duration: 0.3 }}>
+      <motion.div key={id} ref={ref} className="scroll-mt-16" initial={reduce ? { opacity: 0 } : { opacity: 0, x: 28 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, transition: { duration: 0.1 } }}
+        transition={{ duration: 0.4, ease: EASE_OUT }}>
         <Card title={data ? `${data.display} event · ${fmtDateTime(data.ts_peak)}` : "Event explanation"} subtitle={data ? `${data.station_name} · ${fmtDateTime(data.ts_start)} – ${fmtDateTime(data.ts_end)} (${data.n_hours} h, local time)` : undefined}
           actions={<Button variant="ghost" onClick={onClose} ariaLabel="Close explanation">Close</Button>}>
           {error ? <ErrorState message={error} /> : !data ? <Loading height={300} /> : (
@@ -142,8 +147,8 @@ function AnomalyDetail({ id, onClose }: { id: string; onClose: () => void }) {
                 <CategoryBadge c={data.category} />
                 <ConfidenceTag c={data.confidence}>{CONFIDENCE_META[data.confidence].label} · {data.confidence_points}/7 criteria</ConfidenceTag>
               </div>
-              <p className="rounded-xl border border-accent/20 bg-accent/5 p-3 text-[13px] leading-relaxed text-ink-2">{data.explanation}</p>
-              <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <p className="border-l-2 border-white bg-raised p-4 text-[13px] leading-relaxed text-ink-2">{data.explanation}</p>
+              <dl className="rows-in grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {[
                   ["Observed peak", `${fmtNum(data.peak_value)} ${data.unit}`],
                   ["Historical baseline", data.baseline === null ? "—" : `${fmtNum(data.baseline)} ${data.unit}`],
@@ -154,7 +159,7 @@ function AnomalyDetail({ id, onClose }: { id: string; onClose: () => void }) {
                   ["Detection methods", data.method_labels.join(", ")],
                   ["Provider verification", data.quality_context?.verified ? "Verified (E1a)" : "Not yet verified"],
                 ].map(([k, v]) => (
-                  <div key={k} className={`rounded-lg border border-line bg-bg-2/50 px-3 py-2 ${k === "Detection methods" ? "col-span-2" : ""}`}>
+                  <div key={k} className={`inset px-3 py-2 ${k === "Detection methods" ? "col-span-2" : ""}`}>
                     <dt className="label-caps !text-[9px]">{k}</dt><dd className={`text-[13px] text-ink ${k === "Detection methods" || k === "Provider verification" ? "" : "num"}`}>{v}</dd>
                   </div>
                 ))}
@@ -171,10 +176,10 @@ function AnomalyDetail({ id, onClose }: { id: string; onClose: () => void }) {
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 <div>
                   <h3 className="mb-1 text-[12px] text-sub">Confidence criteria</h3>
-                  <ul className="space-y-1.5">
+                  <ul className="rows-in space-y-1.5">
                     {data.confidence_criteria?.map((c) => (
                       <li key={c.criterion} className="flex gap-2 text-[12px]">
-                        <span aria-hidden className={`mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] ${c.met ? "bg-ok/20 text-ok ring-1 ring-ok/50" : "bg-raised-2 text-muted"}`}>{c.met ? "✓" : "–"}</span>
+                        <span aria-hidden className={`mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center text-[10px] ${c.met ? "bg-ok text-black" : "bg-raised-2 text-sub"}`}>{c.met ? "✓" : "–"}</span>
                         <div><span className=" text-ink">{c.criterion}</span><span className="sr-only">{c.met ? " (met)" : " (not met)"}</span><div className="text-sub">{c.detail}</div></div>
                       </li>
                     ))}
@@ -218,7 +223,8 @@ function ModelSummary({ s }: { s: AnomalySummary }) {
             <div key={k}><dt className=" text-ink">{{ statistical: "Statistical baseline", machine_learning: "Machine learning", fallback: "Fallback", confidence: "Confidence" }[k]}</dt><dd>{s.method[k]}</dd></div>
           ))}
         </dl>
-        <div className="overflow-x-auto">
+        <div>
+          <div className="max-h-[420px] overflow-auto">
           <table className="data-table">
             <thead><tr><th>Pollutant</th><th>Year</th><th>Method</th><th>Training hours</th><th>Scored hours</th></tr></thead>
             <tbody>
@@ -231,6 +237,7 @@ function ModelSummary({ s }: { s: AnomalySummary }) {
               )))}
             </tbody>
           </table>
+          </div>
           <p className="mt-2 text-[11px] text-sub">Each year is scored by models trained only on the two preceding years (walk-forward), so no future data is used. Hover a row for details.</p>
         </div>
       </div>

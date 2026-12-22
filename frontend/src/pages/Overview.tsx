@@ -1,15 +1,16 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useMotionValue, useScroll, useSpring, useTransform } from "motion/react";
 import { useApi } from "../hooks/useApi";
 import { useApp } from "../hooks/AppContext";
 import type { MapResponse, Overview as OverviewData, PollutantCode, Reading, TimeseriesResponse } from "../types/api";
 import { ACCENT, POLLUTANT_LABEL, POLLUTANT_NAME, SOURCE_LABEL, STATUS, eaqiColor } from "../utils/domain";
 import { addDays, fmtAge, fmtDate, fmtDateTime, fmtNum, fmtTime, isoDay } from "../utils/format";
-import { Arrow, EmptyState, ErrorState, InfoTip, Loading, Popover, Tag } from "../components/ui";
+import { Arrow, EmptyState, ErrorState, InfoTip, Loading, Popover, Roll, Tag } from "../components/ui";
 import { Sparkline } from "../components/charts";
 import { StationMap } from "../components/StationMap";
-import { CountUp, DotsRule, EASE_EXPO, EASE_OUT, Reveal, ScrambleText, WordsUp, staggerDelay, useInViewOnce, usePlayOnce } from "../components/motion";
+import { useReduced } from "../utils/motionPref";
+import { CountUp, DotsRule, Drift, EASE_EXPO, EASE_OUT, Reveal, ScrambleText, ScrollWords, WordsUp, staggerDelay, useInViewOnce, usePlayOnce } from "../components/motion";
 
 type Change = OverviewData["recent_changes"][number];
 
@@ -23,7 +24,7 @@ const BAND_SENTENCE: Record<number, string> = { 1: "good", 2: "fair", 3: "modera
 const COLS = 56, ROWS = 22, MAX_H = 11;
 
 function PixelField({ station, pollutant, end, play }: { station: string; pollutant: PollutantCode; end?: string; play: boolean }) {
-  const reduce = useReducedMotion();
+  const reduce = useReduced();
   const last = end ? end.slice(0, 10) : isoDay(new Date());
   // One extra day of history so the 7-day window can be anchored to the newest hour.
   const { data } = useApi<TimeseriesResponse>(station ? "/api/history/timeseries" : null,
@@ -32,8 +33,9 @@ function PixelField({ station, pollutant, end, play }: { station: string; pollut
   const cols = useMemo(() => {
     if (!data || data.points.length === 0) return null;
     const pts = data.points;
-    // Anchor the window to the latest hour, so the field always ends at the newest data.
-    const t0 = new Date(pts[pts.length - 1].t).getTime() - (COLS * 3 - 1) * 3600_000;
+    // Anchor the window to the latest measured hour (hours still to come are listed as empty), so the field ends at the newest data.
+    const newest = pts.filter((p) => p.v !== null).at(-1) ?? pts[pts.length - 1];
+    const t0 = new Date(newest.t).getTime() - (COLS * 3 - 1) * 3600_000;
     const blocks: { start: number; vals: number[] }[] = Array.from({ length: COLS }, (_, i) => ({ start: t0 + i * 3 * 3600_000, vals: [] }));
     for (const p of pts) {
       const i = Math.floor((new Date(p.t).getTime() - t0) / (3 * 3600_000));
@@ -52,41 +54,73 @@ function PixelField({ station, pollutant, end, play }: { station: string; pollut
   }, [data]);
   const hovered = hover !== null && cols ? cols[hover] : null;
   const animate = play && !reduce;
+  // The value label follows the pointer on a spring (motion.dev: follow pointer with spring).
+  const box = useRef<HTMLDivElement>(null);
+  const px = useMotionValue(0), py = useMotionValue(0);
+  const x = useSpring(px, { stiffness: 520, damping: 38 }), y = useSpring(py, { stiffness: 520, damping: 38 });
+  const move = (e: React.PointerEvent) => {
+    const r = box.current?.getBoundingClientRect();
+    if (!r || !cols) return;
+    const lx = Math.min(Math.max(e.clientX - r.left, 0), r.width - 1), ly = e.clientY - r.top;
+    // Flip sides near the edges so the label always stays inside the field.
+    const tx = lx > r.width - 220 ? lx - 208 : lx + 16, ty = Math.min(Math.max(ly - 56, 8), r.height - 56);
+    if (hover === null || reduce) { x.jump(tx); y.jump(ty); }
+    px.set(tx); py.set(ty);
+    setHover(Math.floor((lx / r.width) * COLS));
+  };
   return (
-    <div className="relative">
+    <div ref={box} className="relative touch-pan-y" onPointerMove={move} onPointerDown={move} onPointerLeave={() => setHover(null)}>
       <svg viewBox={`0 0 ${COLS} ${ROWS}`} className="block h-auto w-full" shapeRendering="crispEdges" role="img"
-        aria-label={data ? `${data.display}: 3-hour means and hourly peaks over the last 7 days` : "Loading the last 7 days"}
-        onMouseLeave={() => setHover(null)}>
-        {cols?.map((c, x) => (
-          <g key={x} onMouseEnter={() => setHover(x)}>
-            <rect x={x} y={0} width={1} height={ROWS} fill={hover === x ? "#d4d4d4" : "transparent"} />
-            <g className={animate ? "px-rise" : undefined} style={animate ? { animationDelay: `${x * 14}ms`, animationTimingFunction: `steps(${Math.max(c.hMean, 1)})`, transformOrigin: `0 ${ROWS}px`, transformBox: "view-box" } : undefined}>
-              {Array.from({ length: c.hMean }, (_, k) => (
-                <rect key={k} x={x} y={ROWS - 1 - k} width={1} height={1} fill="#1c1c1c" />
-              ))}
+        aria-label={data ? `${data.display}: 3-hour means and hourly peaks over the last 7 days` : "Loading the last 7 days"}>
+        {cols?.map((c, i) => {
+          const active = hover === i;
+          return (
+            <g key={i}>
+              {active && <rect x={i} y={0} width={1} height={ROWS} fill="#d0d0d0" />}
+              {/* Slightly wider than its cell so neighbouring columns meet without a hairline. */}
+              <rect x={i} y={ROWS - c.hMean} width={1.02} height={c.hMean + 0.02} className={animate ? "px-rise" : undefined}
+                fill={active ? "#4a4a4a" : "#1c1c1c"}
+                style={{ transition: "fill 220ms ease", ...(animate ? { animationDelay: `${i * 14}ms`, animationTimingFunction: `steps(${Math.max(c.hMean, 1)})`, transformOrigin: `0 ${ROWS}px`, transformBox: "view-box" } : {}) }} />
+              {c.hMax > c.hMean + 1 && (
+                <rect x={i} y={ROWS - c.hMax} width={1} height={1} fill={active ? "#4a4a4a" : "#1c1c1c"}
+                  className={animate ? "px-pop" : undefined} style={animate ? { animationDelay: `${600 + i * 14}ms` } : undefined} />
+              )}
+              {c.dayLabel && <text x={i + 0.5} y={ROWS - Math.max(c.hMean, c.hMax) - 0.35} textAnchor="middle" fontSize={0.42} fill="#6b6b6b" fontFamily="var(--font-sans)" className="max-sm:hidden">{c.dayLabel}</text>}
             </g>
-            {c.hMax > c.hMean + 1 && (
-              <rect x={x} y={ROWS - c.hMax} width={1} height={1} fill="#1c1c1c"
-                className={animate ? "px-pop" : undefined} style={animate ? { animationDelay: `${600 + x * 14}ms` } : undefined} />
-            )}
-            {c.dayLabel && <text x={x + 0.5} y={ROWS - Math.max(c.hMean, c.hMax) - 0.35} textAnchor="middle" fontSize={0.42} fill="#7a7a7a" fontFamily="var(--font-sans)">{c.dayLabel}</text>}
-          </g>
-        ))}
+          );
+        })}
       </svg>
-      <div className="pointer-events-none absolute right-5 top-6 hidden max-w-[240px] text-right text-[11px] leading-snug text-[#5a5a5a] sm:right-8 sm:top-8 sm:block">
-        {hovered && data ? (
-          <>
-            <div className="uppercase tracking-[0.06em] text-[#1c1c1c]">{fmtDateTime(new Date(hovered.start).toISOString())} +3 h</div>
-            <div>{hovered.mean === null ? "No valid data" : <>Mean {fmtNum(hovered.mean)} · peak {fmtNum(hovered.max)} {data.unit}</>}</div>
-          </>
-        ) : data ? (
-          <>
-            <div className="uppercase tracking-[0.06em] text-[#1c1c1c]">{data.display} · last 7 days</div>
-            <div>Each column is a 3-hour mean, the loose pixel is the hourly peak. Numbers mark the start of each day</div>
-          </>
-        ) : null}
-      </div>
+      <AnimatePresence>
+        {hovered && data && (
+          <motion.div key="value" aria-hidden style={{ x, y }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }}
+            className="pointer-events-none absolute left-0 top-0 z-20 w-48 bg-black px-3 py-2 text-[11px] leading-snug text-[#bdbdbd]">
+            <div className="text-white">{fmtDateTime(new Date(hovered.start).toISOString())}</div>
+            {hovered.mean === null ? "No valid data" : <>Mean {fmtNum(hovered.mean)} · peak {fmtNum(hovered.max)} {data.unit}</>}
+          </motion.div>
+        )}
+      </AnimatePresence>
+      {data && (
+        <div className="pointer-events-none absolute right-8 top-8 hidden max-w-[240px] text-right text-[11px] leading-snug text-[#5a5a5a] sm:block">
+          <div className="uppercase tracking-[0.06em] text-[#1c1c1c]">{data.display} · last 7 days</div>
+          <div>Each column is a 3-hour mean, the loose pixel is the hourly peak. Numbers mark the start of each day</div>
+        </div>
+      )}
     </div>
+  );
+}
+
+/** Grey hero. As you scroll on, the headline sinks behind the pixel field instead of just leaving the screen. */
+function Hero({ children, headline }: { children: React.ReactNode; headline: React.ReactNode }) {
+  const reduce = useReduced();
+  const ref = useRef<HTMLElement>(null);
+  const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end start"] });
+  const y = useTransform(scrollYProgress, [0, 1], [0, 150]);
+  const opacity = useTransform(scrollYProgress, [0.25, 0.75], [1, 0]);
+  return (
+    <section ref={ref} aria-label="Air quality summary" className="pixel-field relative -mx-5 overflow-hidden sm:mx-0">
+      <motion.div style={reduce ? undefined : { y, opacity }} className="pointer-events-none relative z-10 px-5 pt-6 sm:absolute sm:left-8 sm:top-8 sm:max-w-[620px] sm:p-0">{headline}</motion.div>
+      {children}
+    </section>
   );
 }
 
@@ -105,7 +139,7 @@ function Trend({ ch }: { ch?: Change }) {
 
 function LoadBar({ r, delay = 0 }: { r: Reading; delay?: number }) {
   const [barRef, seen] = useInViewOnce<HTMLDivElement>("0px");
-  const reduce = useReducedMotion();
+  const reduce = useReduced();
   const ref = (r.references ?? []).find((x) => x.comparable && x.ratio !== null);
   if (!ref || r.freshness.status === "historical") return <span className="text-[12px] text-muted">No comparable limit</span>;
   const pct = ref.ratio! * 100;
@@ -125,7 +159,7 @@ function LoadBar({ r, delay = 0 }: { r: Reading; delay?: number }) {
 function Details({ r }: { r: Reading }) {
   const refs = (r.references ?? []).filter((x) => x.comparable && x.ratio !== null);
   return (
-    <Popover label={`Details for ${r.display}`} width={300} trigger={<span className="flex h-7 w-7 items-center justify-center border border-white/25 text-[13px] hover:border-white">⋯</span>}>
+    <Popover label={`Details for ${r.display}`} width={300} trigger={<span className="flex h-7 w-7 items-center justify-center border border-white/25 text-[13px] transition-colors hover:border-white hover:bg-white hover:text-black">⋯</span>}>
       <div className="label-caps mb-2">{r.display} · measurement details</div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-[12px]">
         <dt className="text-muted">Period</dt><dd>{r.interval === "day" ? `Daily mean, ${fmtDate(r.ts_utc)}` : `Hour ending ${fmtDateTime(r.ts_end_utc)}`}</dd>
@@ -224,7 +258,7 @@ function deriveFindings(d: OverviewData): Finding[] {
 /** Outline of an air-monitoring cabin: inlet mast, sample head, air conditioner, door, vents. */
 function CabinDrawing() {
   const [ref, seen] = useInViewOnce<SVGSVGElement>("0px");
-  const reduce = useReducedMotion();
+  const reduce = useReduced();
   const draw = !reduce && typeof IntersectionObserver !== "undefined";
   let n = 0;
   // Each stroke draws in after the previous one: the cabin is sketched from the ground up.
@@ -255,7 +289,7 @@ const ART = [3, 4, 3, 5, 4, 9, 4, 3, 4];
 function LayeredSeries() {
   const W = ART.length * 2, H = 12;
   const [ref, seen] = useInViewOnce<SVGSVGElement>("0px");
-  const reduce = useReducedMotion();
+  const reduce = useReduced();
   const live = !reduce && typeof IntersectionObserver !== "undefined";
   const layer = (dy: number, filled: boolean, k: number) => (
     <motion.g key={k} initial={live ? { y: 0, opacity: filled ? 1 : 0 } : false} animate={seen || !live ? { y: dy, opacity: 1 } : undefined}
@@ -292,7 +326,7 @@ function SectionTitle({ children }: { children: string }) {
 /** The short white bar under section titles grows out from the left after the title lands. */
 function Bar() {
   const [ref, seen] = useInViewOnce<HTMLDivElement>("0px");
-  const reduce = useReducedMotion();
+  const reduce = useReduced();
   const live = !reduce && typeof IntersectionObserver !== "undefined";
   return <motion.div ref={ref as unknown as React.Ref<HTMLDivElement>} className="mt-3 h-[2px] w-8 origin-left bg-white" aria-hidden
     initial={live ? { scaleX: 0 } : false} animate={seen || !live ? { scaleX: 1 } : undefined} transition={{ duration: 0.5, ease: EASE_OUT, delay: 0.35 }} />;
@@ -329,15 +363,14 @@ export default function OverviewPage() {
       <h1 className="sr-only">Environmental overview</h1>
 
       {/* Hero: grey pixel field, the answer in its calm upper part */}
-      <section aria-label="Air quality summary" className="pixel-field relative -mx-5 overflow-hidden sm:mx-0">
-        <div className="relative z-10 px-5 pt-6 sm:absolute sm:left-8 sm:top-8 sm:max-w-[620px] sm:p-0">
-          <Reveal kind="fade" className="text-[11px] uppercase tracking-[0.06em] text-[#5a5a5a]">{st?.name ?? "Debrecen"}{latest ? ` · hour ending ${fmtTime(latest)}, ${fmtDate(latest)}` : ""}</Reveal>
-          <h2 className="text-display mt-3 text-[34px] font-normal !text-[#1c1c1c] sm:text-[52px] xl:text-[64px]">
-            <WordsUp text={bandWord ? `The air here is ${bandWord} right now.` : "No current air-quality band."} delay={0.1} />
-          </h2>
-        </div>
+      <Hero headline={<>
+        <Reveal kind="fade" className="text-[11px] uppercase tracking-[0.06em] text-[#5a5a5a]">{st?.name ?? "Debrecen"}{latest ? ` · hour ending ${fmtTime(latest)}, ${fmtDate(latest)}` : ""}</Reveal>
+        <h2 className="text-display mt-3 text-[34px] font-normal !text-[#1c1c1c] sm:text-[52px] xl:text-[64px]">
+          <WordsUp text={bandWord ? `The air here is ${bandWord} right now.` : "No current air-quality band."} delay={0.1} />
+        </h2>
+      </>}>
         {station ? <PixelField station={station} pollutant={fieldPollutant} end={seriesEnd} play={play} /> : <div className="h-[320px]" />}
-      </section>
+      </Hero>
 
       {/* Intro: context, one primary and one secondary action */}
       <Reveal as="section" delay={0.2} className="grid grid-cols-1 gap-8 py-12 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
@@ -347,7 +380,7 @@ export default function OverviewPage() {
           <InfoTip align="left" text={`${aq.basis}${aq.pollutants_considered.length ? `: ${aq.pollutants_considered.join(", ")}` : ""}. Only Debrecen Kalotaszeg tér (urban background) publishes accessible data; it does not represent traffic-exposed streets or the whole city.`} />
         </p>
         <div className="flex flex-wrap items-center gap-6">
-          <Link to="/map" className="pressable pill pill-solid">Open the map <Arrow /></Link>
+          <Link to="/map" className="pill pill-solid"><Roll>Open the map</Roll> <Arrow /></Link>
           <a href="#in-the-air" className="link-caps">What's in the air</a>
         </div>
       </Reveal>
@@ -405,12 +438,12 @@ export default function OverviewPage() {
                 ))}
               </dl>
               <div className="mt-10 flex flex-wrap items-center gap-8">
-                <Link to={`/stations?id=${st.id}`} className="pressable pill pill-solid">Open station <Arrow /></Link>
+                <Link to={`/stations?id=${st.id}`} className="pill pill-solid"><Roll>Open station</Roll> <Arrow /></Link>
                 <Link to={`/history?station=${st.id}`} className="link-caps">Detailed history</Link>
               </div>
             </div>
           </div>
-          <div className="pointer-events-none absolute -right-16 top-10 hidden h-[300px] xl:block"><CabinDrawing /></div>
+          <Drift distance={28} className="pointer-events-none absolute -right-16 top-10 hidden h-[300px] xl:block"><CabinDrawing /></Drift>
         </section>
       )}
       <DotsRule />
@@ -427,14 +460,14 @@ export default function OverviewPage() {
             <ol className="mt-6">
               {findings.map((f, i) => (
                 <Reveal as="li" key={f.key} delay={staggerDelay(i)} className="dots-top">
-                  <Link to={f.to} className="group grid grid-cols-[auto_1fr_auto] items-start gap-x-4 py-5">
+                  <Link to={f.to} className="group row-hover grid grid-cols-[auto_1fr_auto] items-start gap-x-4 py-5 pl-3 pr-1">
                     <span className="status-dot mt-[6px]" style={{ color: SEV[f.severity].c }} aria-hidden />
                     <span className="min-w-0">
                       <span className="block text-[11px] uppercase tracking-[0.06em]" style={{ color: SEV[f.severity].c }}>{SEV[f.severity].l}{f.ts ? <span className="text-muted"> · {fmtDateTime(f.ts)}</span> : null}</span>
                       <span className="mt-1 block text-[15px] text-white">{f.title}</span>
                       <span className="mt-1 block text-[13px] leading-snug text-sub">{f.text}</span>
                     </span>
-                    <span aria-hidden className="text-sub transition-transform duration-300 [transition-timing-function:var(--ease-out)] group-hover:-translate-y-1 group-hover:translate-x-1 group-hover:text-white">↗</span>
+                    <span aria-hidden className="text-sub transition-transform duration-500 [transition-timing-function:var(--spring)] group-hover:-translate-y-1 group-hover:translate-x-1 group-hover:text-white">↗</span>
                   </Link>
                 </Reveal>
               ))}
@@ -449,11 +482,9 @@ export default function OverviewPage() {
         <LayeredSeries />
         <Reveal delay={0.1} className="max-w-[620px]">
           <SectionTitle>How it works</SectionTitle>
-          <p className="mt-6 text-[14px] leading-relaxed text-sub">
-            Every hour the app downloads official measurements, checks them for gaps and sensor faults, and compares each value with the week before it.
-            Unusual readings are labelled as likely environmental, likely a sensor problem, or unclear, each with an explanation.
-          </p>
-          <p className="mt-4 text-[14px] text-sub"><Link to="/sources" className="text-white underline underline-offset-4">Read</Link> about the data and methods</p>
+          <ScrollWords className="mt-6 text-[16px] leading-relaxed text-ink"
+            text="Every hour the app downloads official measurements, checks them for gaps and sensor faults, and compares each value with the week before it. Unusual readings are labelled as likely environmental, likely a sensor problem, or unclear, each with an explanation." />
+          <p className="mt-4 text-[14px] text-sub"><Link to="/sources" className="text-white underline decoration-white/40 underline-offset-4 transition-colors hover:decoration-white">Read</Link> about the data and methods</p>
         </Reveal>
       </section>
       {loading && <span className="sr-only" role="status">Refreshing</span>}

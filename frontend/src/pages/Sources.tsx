@@ -2,7 +2,9 @@ import { useApi } from "../hooks/useApi";
 import { useApp } from "../hooks/AppContext";
 import type { ReferencesResponse, SourcesResponse } from "../types/api";
 import { fmtDateTime, relativeFromNow } from "../utils/format";
-import { Badge, Card, ErrorState, Loading, PageHeader } from "../components/ui";
+import { Tag, Card, ErrorState, Loading, PageHeader } from "../components/ui";
+import { Reveal, staggerDelay } from "../components/motion";
+import { STATUS } from "../utils/domain";
 
 const SOURCE_DOCS = [
   {
@@ -43,10 +45,8 @@ const SOURCE_DOCS = [
   },
 ];
 
-const STATUS_CLS: Record<string, string> = {
-  available: "bg-ok/10 text-ok ring-1 ring-ok/30", success: "bg-ok/10 text-ok ring-1 ring-ok/30",
-  degraded: "bg-warn/10 text-warn ring-1 ring-warn/30", partial: "bg-warn/10 text-warn ring-1 ring-warn/30",
-  unavailable: "bg-crit/10 text-crit ring-1 ring-crit/30", failed: "bg-crit/10 text-crit ring-1 ring-crit/30",
+const STATUS_COLOR: Record<string, string> = {
+  available: STATUS.ok, success: STATUS.ok, degraded: STATUS.warn, partial: STATUS.warn, unavailable: STATUS.crit, failed: STATUS.crit,
 };
 
 export default function SourcesPage() {
@@ -67,7 +67,7 @@ export default function SourcesPage() {
                 {src.data.sources.map((s) => (
                   <tr key={s.source} className="border-t border-line align-top">
                     <td className="py-2 pr-2 text-ink">{s.name}</td>
-                    <td><Badge className={STATUS_CLS[s.status] ?? "bg-raised"}>{s.status}</Badge></td>
+                    <td><Tag color={STATUS_COLOR[s.status]}>{s.status}</Tag></td>
                     <td className="whitespace-nowrap pr-2">{fmtDateTime(s.last_success)} <span className="text-muted">({relativeFromNow(s.last_success)})</span></td>
                     <td className="whitespace-nowrap pr-2">{fmtDateTime(s.last_attempt)}</td>
                     <td className="max-w-lg text-sub">{s.message}</td>
@@ -81,18 +81,18 @@ export default function SourcesPage() {
 
       <Card title="Integrated datasets">
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-          {SOURCE_DOCS.map((d) => (
-            <article key={d.org} className="rounded-lg border border-line p-3">
+          {SOURCE_DOCS.map((d, i) => (
+            <Reveal key={d.org} delay={staggerDelay(i % 2)} className="border border-line p-4 transition-colors hover:border-white/30">
               <h3 className="text-[13px] text-ink">{d.org}</h3>
               <p className="text-[12px] text-sub">{d.dataset}</p>
-              <dl className="mt-2 grid grid-cols-[110px_1fr] gap-x-2 gap-y-1 text-[12px]">
+              <dl className="mt-2 grid grid-cols-[88px_1fr] sm:grid-cols-[110px_1fr] gap-x-2 gap-y-1 text-[12px]">
                 <dt className="text-sub">Access</dt><dd>{d.access}</dd>
                 <dt className="text-sub">Coverage</dt><dd>{d.coverage}</dd>
                 <dt className="text-sub">Update frequency</dt><dd>{d.frequency}</dd>
                 <dt className="text-sub">Licence</dt><dd>{d.license}</dd>
-                <dt className="text-sub">URL</dt><dd className="break-all"><a className="text-accent-ink hover:underline" href={d.url} target="_blank" rel="noreferrer noopener">{d.url}</a></dd>
+                <dt className="text-sub">URL</dt><dd className="break-all"><a className="underline decoration-white/30 underline-offset-4 transition-colors hover:decoration-white" href={d.url} target="_blank" rel="noreferrer noopener">{d.url}</a></dd>
               </dl>
-            </article>
+            </Reveal>
           ))}
         </div>
       </Card>
@@ -138,12 +138,12 @@ export default function SourcesPage() {
         <Card collapsible defaultOpen={false} title="Synchronisation log" subtitle="Most recent ingestion runs">
           <div className="max-h-80 overflow-auto">
             <table className="data-table">
-              <thead className="sticky top-0 bg-panel"><tr className="text-left text-sub">{["Started", "Source", "Status", "Fetched", "Inserted", "Updated", "Duplicates", "Invalid", "Message"].map((h) => <th key={h} className="py-1.5 pr-3">{h}</th>)}</tr></thead>
+              <thead><tr>{["Started", "Source", "Status", "Fetched", "Inserted", "Updated", "Duplicates", "Invalid", "Message"].map((h) => <th key={h} className="py-1.5 pr-3">{h}</th>)}</tr></thead>
               <tbody>
                 {src.data.runs.map((r) => (
                   <tr key={r.id} className="border-t border-line align-top">
                     <td className="whitespace-nowrap py-1.5 pr-3">{fmtDateTime(r.started_at)}</td><td className="pr-3">{r.source}</td>
-                    <td className="pr-3"><Badge className={STATUS_CLS[r.status] ?? "bg-raised"}>{r.status}</Badge></td>
+                    <td className="pr-3"><Tag color={STATUS_COLOR[r.status]}>{r.status}</Tag></td>
                     <td className="pr-3">{r.fetched.toLocaleString("en-GB")}</td><td className="pr-3">{r.inserted.toLocaleString("en-GB")}</td><td className="pr-3">{r.updated.toLocaleString("en-GB")}</td>
                     <td className="pr-3">{r.duplicates}{r.conflicting_duplicates ? ` (${r.conflicting_duplicates} conflicting)` : ""}</td><td className="pr-3">{r.invalid}</td>
                     <td className="max-w-md text-sub">{r.message}</td>

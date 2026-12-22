@@ -8,6 +8,7 @@ import { GRADE_META, POLLUTANT_LABEL } from "../utils/domain";
 import { fmtDateTime, fmtMonth, fmtNum, fmtPct } from "../utils/format";
 import { Card, EmptyState, ErrorState, InfoTip, Loading, Meter, PageHeader, Pagination, Select, Tag } from "../components/ui";
 import { HBar, TooltipBox } from "../components/charts";
+import { CountText, PlotReveal, Reveal } from "../components/motion";
 
 const COMPONENT_LABEL: Record<string, string> = {
   completeness: "Completeness", validity: "Validity", flatline_free: "No flat-lines", spike_free: "No spikes", consistency: "Consistency",
@@ -16,7 +17,7 @@ const SEVERITY_COLOR = { high: "#e5534b", medium: "#e6b04a", low: "#8c8c8c" };
 /** The transparent rule behind each issue type (see docs/DATA_METHODOLOGY.md). */
 const DETECTION_RULE: Record<string, string> = {
   missing_data: "Expected time grid vs. received records",
-  provider_invalid: "Provider validity flag (−1)",
+  invalid_flag: "Provider validity flag (−1)",
   maintenance: "Provider flag (−99, maintenance/calibration)",
   invalid_value: "Negative or non-numeric value with a valid flag",
   out_of_range: "Above plausible ambient maximum",
@@ -80,8 +81,8 @@ export default function QualityPage() {
                       const active = f?.pollutant === s.pollutant && f.interval === iv;
                       return (
                         <tr key={s.scope + s.pollutant} onClick={() => setFocus({ pollutant: s.pollutant, interval: iv })}
-                          className={`cursor-pointer ${active ? "!bg-accent/8" : ""}`}>
-                          <td className=" text-ink"><button type="button" className="text-left hover:text-accent-ink" onClick={() => setFocus({ pollutant: s.pollutant, interval: iv })}>{s.display}</button> <span className="text-[12px] font-normal text-sub">{iv === "day" ? "daily" : "hourly"}</span></td>
+                          className={`cursor-pointer ${active ? "is-active" : ""}`}>
+                          <td className="text-ink"><button type="button" className="cursor-pointer text-left" onClick={() => setFocus({ pollutant: s.pollutant, interval: iv })}>{s.display}</button> <span className="text-[12px] font-normal text-sub">{iv === "day" ? "daily" : "hourly"}</span></td>
                           <td><GradeBadge grade={s.grade} score={s.score} /></td>
                           <td>{recent ? <GradeBadge grade={recent.grade} score={recent.score} /> : <span className="text-[12px] text-muted">no recent data</span>}</td>
                           <td className="num">{fmtPct(m.completeness_pct as number)}</td>
@@ -103,12 +104,12 @@ export default function QualityPage() {
             <Card title={f ? `Monthly quality history: ${POLLUTANT_LABEL[f.pollutant]}` : "Monthly quality history"} subtitle="Quality score per calendar month" className="xl:col-span-2">
               {history.error ? <ErrorState message={history.error} /> : !history.data ? <Loading /> : history.data.months.length === 0 ? <EmptyState title="No monthly assessments" /> : (
                 <div role="img" aria-label="Monthly quality score history">
-                  <ResponsiveContainer width="100%" height={240}>
+                  <PlotReveal signature={`${f?.pollutant}|${f?.interval}|${history.data.months.map((m) => m.score).join(",")}`}><ResponsiveContainer width="100%" height={240}>
                     <BarChart data={history.data.months} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
                       <CartesianGrid stroke="rgba(255,255,255,0.07)" vertical={false} />
                       <XAxis dataKey="period_start" tickFormatter={(v: string) => fmtMonth(v)} tick={{ fontSize: 11, fill: "#8c8c8c" }} stroke="rgba(255,255,255,0.2)" minTickGap={30} />
                       <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: "#8c8c8c" }} stroke="rgba(255,255,255,0.2)" width={36} />
-                      <Tooltip cursor={{ fill: "rgba(122,160,255,0.06)" }} content={({ active, payload }) => {
+                      <Tooltip cursor={{ fill: "rgba(255,255,255,0.05)" }} content={({ active, payload }) => {
                         if (!active || !payload?.length) return null;
                         const m = payload[0].payload as QualityHistory["months"][number];
                         return (
@@ -120,15 +121,15 @@ export default function QualityPage() {
                           ]} />
                         );
                       }} />
-                      <Bar dataKey="score" radius={[3, 3, 0, 0]} isAnimationActive={false}
+                      <Bar dataKey="score" isAnimationActive={false}
                         shape={(props: unknown) => {
                           const p = props as { x: number; y: number; width: number; height: number; payload: { grade: string } };
-                          return <rect x={p.x + 1} y={p.y} width={Math.max(p.width - 2, 1)} height={p.height} rx={2} fill={GRADE_META[p.payload.grade]?.color ?? "#5f5f5f"} fillOpacity={0.8} />;
+                          return <rect x={p.x + 1} y={p.y} width={Math.max(p.width - 2, 1)} height={p.height} fill={GRADE_META[p.payload.grade]?.color ?? "#5f5f5f"} fillOpacity={0.8} />;
                         }} />
                     </BarChart>
-                  </ResponsiveContainer>
+                  </ResponsiveContainer></PlotReveal>
                   <div className="mt-1 flex flex-wrap gap-3 text-[11px] text-sub">
-                    {Object.entries(summary.data.score_method.grades).map(([g, r]) => <span key={g} className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm" style={{ background: GRADE_META[g].color }} />{g} {r}</span>)}
+                    {Object.entries(summary.data.score_method.grades).map(([g, r]) => <span key={g} className="flex items-center gap-1"><span className="h-2 w-2" style={{ background: GRADE_META[g].color }} />{g} {r}</span>)}
                   </div>
                 </div>
               )}
@@ -152,11 +153,11 @@ export default function QualityPage() {
 
           <Card title="Issue types" subtitle="Detected occurrences across all series of this station">
             {summary.data.issue_counts.length === 0 ? <EmptyState title="No issues detected" /> : (
-              <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              <ul className="rows-in grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
                 {summary.data.issue_counts.map((c) => (
                   <li key={c.issue_type}>
                     <button type="button" onClick={() => { setIssueType(issueType === c.issue_type ? "" : c.issue_type); setOffset(0); }}
-                      className={`pressable w-full rounded-xl border px-3 py-2 text-left ${issueType === c.issue_type ? "border-accent/60 bg-accent/8" : "border-line bg-bg-2/50 hover:border-accent/40"}`}>
+                      aria-pressed={issueType === c.issue_type} className="tile h-full px-3 py-2.5">
                       <div className="text-[13px] text-ink">{c.label}</div>
                       <div className="num text-[11px] text-muted">{c.issues.toLocaleString("en-GB")} occurrences · {c.points.toLocaleString("en-GB")} values</div>
                     </button>
@@ -210,28 +211,28 @@ function Diagnostics({ overall, last30, duplicates, note }: { overall: QualitySu
   const tiles = [
     { l: "Records received", v: expected ? fmtPct((received / expected) * 100) : "—", m: expected ? (received / expected) * 100 : null, c: "#ededed" },
     { l: "Valid observations", v: expected ? fmtPct((valid / expected) * 100) : "—", m: expected ? (valid / expected) * 100 : null, c: "#56c98b" },
-    { l: "Missing observations", v: sum("missing").toLocaleString("en-GB"), m: null, c: "#8c8c8c" },
-    { l: "Invalid measurements", v: sum("invalid").toLocaleString("en-GB"), m: null, c: "#e6b04a" },
-    { l: "Duplicate records", v: duplicates.toLocaleString("en-GB"), m: null, c: "#8c8c8c" },
-    { l: "Sensor suspicions", v: sum("suspected_sensor_problems").toLocaleString("en-GB"), m: null, c: "#a38be0" },
+    { l: "Missing observations", v: sum("missing").toLocaleString("en-GB"), m: null, c: "" },
+    { l: "Invalid measurements", v: sum("invalid").toLocaleString("en-GB"), m: null, c: "" },
+    { l: "Duplicate records", v: duplicates.toLocaleString("en-GB"), m: null, c: "" },
+    { l: "Sensor suspicions", v: sum("suspected_sensor_problems").toLocaleString("en-GB"), m: null, c: "" },
   ];
   const s30 = avg(last30);
   return (
-    <section aria-label="Quality diagnostics" className="panel hud p-3">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
-        <div className="label-caps !text-accent-ink">System diagnostics · full record, all series</div>
+    <Reveal as="section" aria-label="Quality diagnostics" className="panel p-5">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-[13px] uppercase tracking-[0.06em]">System diagnostics <span className="text-sub">· full record, all series</span></h2>
         <div className="text-[11.5px] text-sub">Mean score (30 d): <span className="num text-ink">{s30 === null ? "—" : fmtNum(s30, 0)}</span></div>
       </div>
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
+      <div className="rows-in grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
         {tiles.map((t) => (
-          <div key={t.l} className="rounded-xl border border-line bg-bg-2/50 px-3 py-2.5">
-            <div className="label-caps !text-[9.5px]">{t.l}</div>
-            <div className="num mt-1 text-[20px] text-ink">{t.v}</div>
-            {t.m !== null ? <div className="mt-1.5"><Meter value={t.m} color={t.c} /></div> : <div className="mt-1.5 h-1.5 rounded-full" style={{ background: `${t.c}33` }} aria-hidden />}
+          <div key={t.l} className="inset px-3 py-3">
+            <div className="label-caps !text-[10px]">{t.l}</div>
+            <div className="pixel num mt-2 text-[20px] text-white"><CountText text={t.v} /></div>
+            {t.m !== null && <div className="mt-2.5"><Meter value={t.m} color={t.c} /></div>}
           </div>
         ))}
       </div>
-      <p className="mt-2 px-1 text-[11.5px] text-sub">{note}</p>
-    </section>
+      <p className="mt-3 text-[11.5px] text-sub">{note}</p>
+    </Reveal>
   );
 }

@@ -1,12 +1,15 @@
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { AnimatePresence, motion } from "motion/react";
 import { useApi } from "../hooks/useApi";
 import { useApp } from "../hooks/AppContext";
 import type { AnomalyEvent, PollutantCode, Station, TimeseriesResponse } from "../types/api";
 import { ACCENT, CATEGORY_META, GRADE_META, NO_DATA_COLOR, POLLUTANT_LABEL, PRIMARY, STATUS, eaqiColor } from "../utils/domain";
 import { addDays, fmtDate, fmtDateTime, fmtNum, fmtPct, isoDay } from "../utils/format";
-import { Card, EmptyState, Loading, PageHeader, Segmented, Tag, linkButtonCls, textLinkCls } from "../components/ui";
+import { Card, EmptyState, Loading, PageHeader, Roll, Segmented, Tag, linkButtonCls, textLinkCls } from "../components/ui";
 import { TimeChart } from "../components/charts";
+import { CountText, EASE_OUT, Reveal } from "../components/motion";
+import { useReduced } from "../utils/motionPref";
 
 type Access = "all" | "data" | "none";
 
@@ -15,10 +18,12 @@ const freshColor = (s?: string) => (s === "current" ? STATUS.ok : s === "recent"
 
 function StationRow({ s, active, onSelect }: { s: Station; active: boolean; onSelect: () => void }) {
   const access = s.data_access !== "none";
+  const reduce = useReduced();
   return (
-    <li>
+    <motion.li layout={reduce ? false : "position"} initial={reduce ? { opacity: 0 } : { opacity: 0, x: -14 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}
+      transition={{ duration: 0.3, ease: EASE_OUT, layout: { type: "spring", bounce: 0.1, duration: 0.45 } }}>
       <button type="button" onClick={onSelect} aria-current={active ? "true" : undefined} aria-label={`Open profile of ${s.name}`}
-        className={`pressable w-full rounded-xl border px-3 py-2.5 text-left ${active ? "border-accent/60 bg-accent/8" : "border-line bg-bg-2/40 hover:border-accent/40"}`}>
+        className="tile px-3 py-2.5">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="truncate text-[13.5px] text-ink">{s.name}</div>
@@ -31,7 +36,7 @@ function StationRow({ s, active, onSelect }: { s: Station; active: boolean; onSe
         <div className="mt-2 flex flex-wrap gap-1">
           {s.pollutants_listed.filter((p) => p !== "btex" && p !== "no").map((p) => {
             const on = s.pollutants_available.includes(p as PollutantCode);
-            return <span key={p} className={`rounded px-1.5 py-[1px] text-[10px] ${on ? "bg-accent/12 text-accent-ink" : "bg-raised text-muted"}`}
+            return <span key={p} className={`rounded px-1.5 py-[1px] text-[10px] ${on ? "bg-raised-2 text-ink" : "bg-raised text-muted"}`}
               title={on ? "Measurements available" : "Listed by OLM, no accessible data"}>{POLLUTANT_LABEL[p as PollutantCode] ?? p.toUpperCase()}</span>;
           })}
         </div>
@@ -42,7 +47,7 @@ function StationRow({ s, active, onSelect }: { s: Station; active: boolean; onSe
           </div>
         )}
       </button>
-    </li>
+    </motion.li>
   );
 }
 
@@ -58,17 +63,17 @@ function Profile({ s }: { s: Station }) {
   const readings = s.latest.filter((r) => PRIMARY.includes(r.pollutant));
   return (
     <div className="space-y-3">
-      <section className="panel hud p-4" aria-label="Station profile">
+      <Reveal as="section" className="panel p-5" aria-label="Station profile">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <div className="label-caps !text-accent-ink">{s.network}</div>
+            <div className="label-caps">{s.network}</div>
             <h2 className="mt-0.5 text-[22px] text-ink">{s.name}</h2>
             <div className="mt-0.5 text-[12px] text-sub">{s.station_type} · <span className="num">{s.latitude.toFixed(5)}, {s.longitude.toFixed(5)}</span></div>
           </div>
           <div className="flex flex-wrap gap-2">
-            {access && <Link to={`/history?station=${s.id}&pollutant=${pollutant}`} className={linkButtonCls}>Analytics</Link>}
-            {access && <Link to={`/compare?stations=${s.id}&pollutant=${pollutant}`} className={`${linkButtonCls} !border-line-strong !bg-transparent !text-ink-2 !shadow-none`}>Compare</Link>}
-            <Link to="/map" className={`${linkButtonCls} !border-line-strong !bg-transparent !text-ink-2 !shadow-none`}>Live map</Link>
+            {access && <Link to={`/history?station=${s.id}&pollutant=${pollutant}`} className={linkButtonCls}><Roll>Analytics</Roll></Link>}
+            {access && <Link to={`/compare?stations=${s.id}&pollutant=${pollutant}`} className={`${linkButtonCls} pill-quiet`}><Roll>Compare</Roll></Link>}
+            <Link to="/map" className={`${linkButtonCls} pill-quiet`}><Roll>Live map</Roll></Link>
           </div>
         </div>
         {!access && <p className="mt-3 max-w-2xl text-[12.5px] leading-relaxed text-sub">{s.notes ?? "This official station does not publish its measurements through an open interface."}</p>}
@@ -80,29 +85,29 @@ function Profile({ s }: { s: Station }) {
               { l: "Records (30 d)", v: fmtPct(s.completeness_30d) },
               { l: "Quality score (30 d)", v: fmtNum(s.quality_score_30d, 0) },
             ].map((x) => (
-              <div key={x.l} className="rounded-xl border border-line bg-bg-2/50 px-3 py-2"><dt className="label-caps !text-[9px]">{x.l}</dt><dd className="num mt-0.5 text-[14px] text-ink">{x.v}</dd></div>
+              <div key={x.l} className="inset px-3 py-2.5"><dt className="label-caps !text-[10px]">{x.l}</dt><dd className="num mt-1 text-[14px] text-ink">{x.l.includes("30 d") ? <CountText text={x.v} /> : x.v}</dd></div>
             ))}
           </dl>
         )}
-      </section>
+      </Reveal>
 
       {access && (
         <>
-          <section aria-label="Latest measurements" className="grid grid-cols-2 gap-2 sm:grid-cols-3 2xl:grid-cols-6">
+          <Reveal as="section" aria-label="Latest measurements" className="rows-in grid grid-cols-2 gap-2 sm:grid-cols-3 2xl:grid-cols-6">
             {readings.map((r) => (
               <div key={r.pollutant} className="panel p-3">
                 <div className="flex items-center justify-between"><span className="text-[12.5px] text-ink-2">{r.display}</span>
                   <span className="status-dot !h-[6px] !w-[6px]" style={{ color: freshColor(r.freshness.status) }} title={r.freshness.status} aria-hidden /></div>
                 {r.available ? (
                   <>
-                    <div className="mt-1 flex items-baseline gap-1"><span className="num text-[20px] text-ink">{fmtNum(r.value)}</span><span className="text-[10.5px] text-muted">{r.unit}</span></div>
+                    <div className="mt-2 mb-1 flex items-baseline gap-1.5"><span className="pixel num text-[22px] text-white"><CountText text={fmtNum(r.value)} /></span><span className="text-[10.5px] text-muted">{r.unit}</span></div>
                     <div className="text-[10.5px] text-muted">{r.interval === "day" ? fmtDate(r.ts_utc) : fmtDateTime(r.ts_end_utc)}</div>
                     {r.eaqi && <div className="mt-1 text-[10px] uppercase tracking-[0.1em]" style={{ color: eaqiColor(r.eaqi.index) }}>{r.eaqi.label}</div>}
                   </>
                 ) : <div className="mt-2 text-[11.5px] text-muted">No valid value</div>}
               </div>
             ))}
-          </section>
+          </Reveal>
           <div className="grid grid-cols-1 gap-3 2xl:grid-cols-[minmax(0,1fr)_380px]">
             <Card title="Last 14 days" subtitle="Hourly means" actions={
               <Segmented size="sm" ariaLabel="Profile pollutant" value={pollutant} onChange={(v) => setPollutant(v as PollutantCode)} options={hourly.map((p) => ({ value: p, label: POLLUTANT_LABEL[p] }))} />}>
@@ -112,11 +117,11 @@ function Profile({ s }: { s: Station }) {
             </Card>
             <Card title="Recent anomalies" subtitle="Last 30 days · unverified findings" actions={<Link to={`/anomalies`} className={textLinkCls}>All</Link>}>
               {!an.data ? <Loading height={120} /> : an.data.total === 0 ? <EmptyState title="No events in the last 30 days" /> : (
-                <ul className="space-y-1.5">
+                <ul className="rows-in space-y-1.5">
                   {an.data.items.map((a) => (
-                    <li key={a.id}><Link to={`/anomalies?id=${a.id}`} className="pressable flex items-center gap-2 rounded-lg border border-line bg-bg-2/40 px-2.5 py-2 text-[12px] hover:border-accent/40">
+                    <li key={a.id}><Link to={`/anomalies?id=${a.id}`} className="tile !flex items-center gap-2 px-2.5 py-2 text-[12px]">
                       <span className="status-dot !h-[6px] !w-[6px]" style={{ color: CATEGORY_META[a.category].color }} aria-hidden />
-                      <span className=" text-ink">{a.display}</span><span className="text-muted">{CATEGORY_META[a.category].short}</span>
+                      <span className="text-ink">{a.display}</span><span className="text-muted">{CATEGORY_META[a.category].short}</span>
                       <span className="num ml-auto text-[11px] text-sub">{fmtDateTime(a.ts_peak)}</span>
                     </Link></li>
                   ))}
@@ -147,13 +152,15 @@ export default function StationsPage() {
       <PageHeader title="Monitoring stations" highlight="stations"
         description="Which official stations exist in Debrecen, and which of them publish data?" />
       {catalogLoading && stations.length === 0 ? <Loading height={300} /> : stations.length === 0 ? <EmptyState title="No stations loaded yet" /> : (
-        <div className="grid grid-cols-1 gap-3 xl:grid-cols-[340px_minmax(0,1fr)]">
-          <aside className="panel flex flex-col gap-2.5 p-3" aria-label="Station list">
+        <div className="grid grid-cols-1 items-start gap-3 xl:grid-cols-[340px_minmax(0,1fr)]">
+          <aside className="panel flex flex-col gap-2.5 p-3 xl:!sticky xl:top-[88px]" aria-label="Station list">
             <input type="search" className="control w-full" placeholder="Search stations…" aria-label="Search stations" value={q} onChange={(e) => setQ(e.target.value)} />
             <Segmented size="sm" ariaLabel="Data availability" value={access} onChange={(v) => setAccess(v as Access)}
               options={[{ value: "all", label: "All" }, { value: "data", label: "With data" }, { value: "none", label: "No access" }]} />
             <ul className="flex flex-col gap-2">
-              {list.map((s) => <StationRow key={s.id} s={s} active={s.id === selectedId} onSelect={() => select(s.id)} />)}
+              <AnimatePresence initial={false} mode="popLayout">
+                {list.map((s) => <StationRow key={s.id} s={s} active={s.id === selectedId} onSelect={() => select(s.id)} />)}
+              </AnimatePresence>
               {list.length === 0 && <li className="py-6 text-center text-[12px] text-muted">No station matches.</li>}
             </ul>
           </aside>

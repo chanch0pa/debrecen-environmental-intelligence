@@ -9,6 +9,7 @@ import { fmtNum, fmtPct } from "../utils/format";
 import { RangePicker, defaultRange, rangeToApi, type DayRange } from "../components/RangePicker";
 import { TimeChart } from "../components/charts";
 import { Card, EmptyState, ErrorState, Loading, Notice, PageHeader, Segmented, Select } from "../components/ui";
+import { PlotReveal } from "../components/motion";
 
 export default function ComparePage() {
   const { dataStations, series } = useApp();
@@ -47,11 +48,11 @@ export default function ComparePage() {
       <PageHeader title="Station comparison" highlight="comparison"
         description="How do stations, or a station and the CAMS model, differ over the same hours?" />
       <Card bodyClass="flex flex-wrap items-end gap-3">
-        <fieldset className="flex flex-col gap-1">
-          <legend className="label-caps">Stations (up to 3)</legend>
+        <fieldset>
+          <legend className="label-caps mb-1 flex h-4 items-center !text-[10px]">Stations (up to 3)</legend>
           <div className="flex h-9 flex-wrap items-center gap-3">
             {dataStations.map((s) => (
-              <label key={s.id} className="flex items-center gap-1.5 text-[13px] text-ink">
+              <label key={s.id} className="flex cursor-pointer items-center gap-2 text-[13px] text-ink">
                 <input type="checkbox" checked={stations.includes(s.id)} onChange={() => toggle(s.id)} />{s.name}
               </label>
             ))}
@@ -60,7 +61,7 @@ export default function ComparePage() {
         <Select label="Pollutant" value={pollutant} onChange={(v) => setPollutant(v as PollutantCode)} options={PRIMARY.map((p) => ({ value: p, label: POLLUTANT_LABEL[p] }))} />
         <RangePicker value={r} onChange={setRange} dataStart={firstStart} dataEnd={lastEnd} />
         <Segmented ariaLabel="Resolution" value={res} onChange={setResolution} options={[{ value: "hour", label: "Hourly", disabled: days > 60 }, { value: "day", label: "Daily" }, { value: "week", label: "Weekly" }]} />
-        <label className="flex h-9 items-center gap-1.5 text-[13px] text-ink"><input type="checkbox" checked={model} onChange={(e) => setModel(e.target.checked)} />CAMS model reference</label>
+        <label className="flex h-9 cursor-pointer items-center gap-2 text-[13px] text-ink"><input type="checkbox" checked={model} onChange={(e) => setModel(e.target.checked)} />CAMS model reference</label>
       </Card>
 
       {d?.spatial_note && <Notice tone="neutral">{d.spatial_note}</Notice>}
@@ -98,23 +99,23 @@ export default function ComparePage() {
             </div>
           </Card>
 
-          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-            <Card collapsible defaultOpen={false} title="Distributions" subtitle={`Share of values per concentration class (${d.unit})`}>
+          <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
+            <Card title="Distributions" subtitle={`Share of values per concentration class (${d.unit})`}>
               <div className="space-y-4">
                 {avail.filter((s) => s.histogram?.length).map((s) => (
                   <div key={s.id}>
                     <div className="mb-1 flex items-center gap-1.5 text-[12px] text-ink-2"><span className="inline-block h-0.5 w-3" style={{ background: colorOf(s.id) }} />{s.name}</div>
                     <div role="img" aria-label={`Distribution of ${s.name}`}>
-                      <ResponsiveContainer width="100%" height={120}>
+                      <PlotReveal signature={(s.histogram ?? []).map((b) => b.share).join(",")}><ResponsiveContainer width="100%" height={120}>
                         <BarChart data={s.histogram} margin={{ top: 4, right: 8, bottom: 0, left: 0 }} barCategoryGap={1}>
                           <CartesianGrid stroke="rgba(255,255,255,0.07)" vertical={false} />
                           <XAxis dataKey="low" tickFormatter={(v: number) => fmtNum(v, 0)} tick={{ fontSize: 10, fill: "#8c8c8c" }} stroke="rgba(255,255,255,0.2)" />
                           <YAxis tickFormatter={(v: number) => `${Math.round(v * 100)}%`} tick={{ fontSize: 10, fill: "#8c8c8c" }} stroke="rgba(255,255,255,0.2)" width={36} />
-                          <Tooltip cursor={{ fill: "rgba(122,160,255,0.06)" }} content={({ active, payload }) => active && payload?.length ? (
-                            <div className="glass-float rounded-lg px-2.5 py-1.5 text-[12px] text-ink-2">{fmtNum(payload[0].payload.low)}–{fmtNum(payload[0].payload.high)} {d.unit}: <b>{fmtPct(payload[0].payload.share * 100)}</b></div>) : null} />
-                          <Bar dataKey="share" fill={colorOf(s.id)} radius={[3, 3, 0, 0]} isAnimationActive={false} />
+                          <Tooltip cursor={{ fill: "rgba(255,255,255,0.05)" }} content={({ active, payload }) => active && payload?.length ? (
+                            <div className="glass-float px-2.5 py-1.5 text-[12px] text-ink-2">{fmtNum(payload[0].payload.low)}–{fmtNum(payload[0].payload.high)} {d.unit}: <b>{fmtPct(payload[0].payload.share * 100)}</b></div>) : null} />
+                          <Bar dataKey="share" fill={colorOf(s.id)} isAnimationActive={false} />
                         </BarChart>
-                      </ResponsiveContainer>
+                      </ResponsiveContainer></PlotReveal>
                     </div>
                   </div>
                 ))}
@@ -122,6 +123,7 @@ export default function ComparePage() {
             </Card>
             <Card title="Paired comparison" subtitle="Only timestamps where both series have a valid value">
               {d.pairs.length === 0 ? <EmptyState title="Select two series to compare">Add another station or enable the CAMS model reference.</EmptyState> : (
+                <div className="overflow-x-auto">
                 <table className="data-table">
                   <thead><tr><th className="py-1.5">Pair</th><th className="">Paired values</th><th className="">Pearson r</th><th className="">Mean diff. (B − A)</th><th className="">MAE</th><th className="">Ratio of means</th></tr></thead>
                   <tbody>
@@ -135,7 +137,7 @@ export default function ComparePage() {
                       );
                     })}
                   </tbody>
-                </table>
+                </table></div>
               )}
               <p className="mt-3 text-[11px] leading-relaxed text-sub">{d.alignment}</p>
             </Card>

@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
-import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useApp } from "../hooks/AppContext";
 import { useApi } from "../hooks/useApi";
 import { apiPost } from "../services/api";
 import type { SourceInfo } from "../types/api";
 import { fmtDateTime, fmtTime, relativeFromNow } from "../utils/format";
 import { STATUS } from "../utils/domain";
-import { Popover } from "./ui";
-import { EASE_OUT, staggerDelay, useNow, usePixelBurst } from "./motion";
+import { setMotion, useReduced } from "../utils/motionPref";
+import { Popover, Roll } from "./ui";
+import { EASE_OUT, ScrollProgress, staggerDelay, useNow, usePixelBurst } from "./motion";
 
 export const NAV: { to: string; label: string; hint: string; also?: string[] }[] = [
   { to: "/", label: "Overview", hint: "How is the air right now?" },
@@ -33,20 +34,19 @@ export function Icon({ d, className = "h-[19px] w-[19px]" }: { d: string; classN
   );
 }
 
-/** Concentric mark: white rings with the cobalt station node. */
 /** Pixel mark: a puff of air drawn on a 9×6 grid (after the pixel heart in the reference). */
 const MARK = ["...XX....", "..XXXX.X.", ".XXXXXXXX", "XXXXXXXXX", "XXXXXXXXX", ".XXXXXXX."];
 export function PixelMark({ cell = 3, color = "#ededed" }: { cell?: number; color?: string }) {
   return (
-    <svg width={9 * cell} height={6 * cell} viewBox="0 0 9 6" shapeRendering="crispEdges" aria-hidden>
-      {MARK.flatMap((row, y) => [...row].map((c, x) => (c === "X" ? <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill={color} /> : null)))}
+    <svg width={9 * cell} height={6 * cell} viewBox="0 0 9 6" shapeRendering="crispEdges" className="overflow-visible" aria-hidden>
+      {MARK.flatMap((row, y) => [...row].map((c, x) => (c === "X" ? <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill={color} style={{ "--i": x } as React.CSSProperties} /> : null)))}
     </svg>
   );
 }
 
 function Wordmark() {
   return (
-    <Link to="/" className="flex shrink-0 items-center gap-3" aria-label="Debrecen Environmental Intelligence home">
+    <Link to="/" className="wordmark flex shrink-0 items-center gap-3" aria-label="Debrecen Environmental Intelligence home">
       <PixelMark />
       <span className="text-[12px] leading-[1.15] text-white">
         <span className="block">Debrecen Environmental</span>
@@ -59,7 +59,7 @@ function Wordmark() {
 /** Uppercase text links, right-aligned (reference: "SERVICES  ABOUT  CONTACT"). */
 function NavLinks({ onNavigate, vertical = false }: { onNavigate?: () => void; vertical?: boolean }) {
   const loc = useLocation();
-  const reduce = useReducedMotion();
+  const reduce = useReduced();
   return (
     <nav aria-label="Main" className={vertical ? "flex flex-col" : "flex items-center gap-5 2xl:gap-6"}>
       {NAV.map((n, i) => {
@@ -72,7 +72,7 @@ function NavLinks({ onNavigate, vertical = false }: { onNavigate?: () => void; v
               {n.label}
               {/* The underline slides to the page you open */}
               {!vertical && active && <motion.span layoutId="nav-underline" className="absolute -bottom-[6px] left-0 right-0 h-px bg-white"
-                transition={reduce ? { duration: 0 } : { type: "spring", bounce: 0.15, duration: 0.45 }} />}
+                transition={reduce ? { duration: 0 } : { type: "spring", bounce: 0.2, duration: 0.5 }} />}
             </span>
             {vertical && <span className="mt-1 block text-[13px] text-muted">{n.hint}</span>}
           </NavLink>
@@ -90,6 +90,7 @@ function NavLinks({ onNavigate, vertical = false }: { onNavigate?: () => void; v
 /** One status control: a "● LIVE" readout that opens system, pipeline, source and error details. */
 function SystemStatus({ sources }: { sources: SourceInfo[] }) {
   const { status, statusError } = useApp();
+  const reduce = useReduced();
   const running = !!status?.sync.running;
   const lastSync = status?.sync.finished_at && !status.sync.last_error ? status.sync.finished_at : null;
   const items: { color: string; title: string; detail: string }[] = [];
@@ -124,7 +125,12 @@ function SystemStatus({ sources }: { sources: SourceInfo[] }) {
             <span className={`status-dot ${running ? "pulse" : ""}`} />
             {ping > 0 && <span key={ping} className="ping" />}
           </span>
-          <span className="text-[11px] uppercase tracking-[0.06em] text-ink">{state.label}</span>
+          <span className="relative inline-flex overflow-hidden text-[11px] uppercase tracking-[0.06em] text-ink">
+            <AnimatePresence mode="popLayout" initial={false}>
+              <motion.span key={state.label} initial={reduce ? { opacity: 0 } : { y: "100%", opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={reduce ? { opacity: 0 } : { y: "-100%", opacity: 0 }}
+                transition={{ duration: 0.3, ease: EASE_OUT }}>{state.label}</motion.span>
+            </AnimatePresence>
+          </span>
           {lastSync && <span className="num hidden whitespace-nowrap text-[11.5px] text-sub 2xl:inline">{fmtTime(lastSync)}</span>}
           {items.length > 0 && <span className="num border border-warn/60 px-1 text-[10px] text-warn">{items.length}</span>}
         </span>
@@ -168,6 +174,21 @@ function SystemStatus({ sources }: { sources: SourceInfo[] }) {
   );
 }
 
+/** Animations on/off. Starts from the system setting; the choice is remembered in this browser. */
+function MotionSwitch() {
+  const on = !useReduced();
+  return (
+    <button type="button" role="switch" aria-checked={on} onClick={() => setMotion(!on)}
+      className="group pressable inline-flex cursor-pointer items-center gap-2 text-[11px] uppercase tracking-[0.06em] text-sub hover:text-white">
+      Animations
+      <span aria-hidden className={`flex h-4 w-7 items-center border p-[2px] transition-colors ${on ? "justify-end border-white bg-white" : "justify-start border-white/45 group-hover:border-white"}`}>
+        <motion.span layout className={`h-[10px] w-[10px] ${on ? "bg-black" : "bg-white/70"}`} transition={{ type: "spring", bounce: 0.25, duration: 0.4 }} />
+      </span>
+      <span aria-hidden className="w-6 text-ink">{on ? "On" : "Off"}</span>
+    </button>
+  );
+}
+
 function TopBar({ onMenu }: { onMenu: () => void }) {
   const { status, statusError, statusKnown, reloadStatus, reloadCatalog } = useApp();
   const [msg, setMsg] = useState<string | null>(null);
@@ -194,17 +215,18 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
           <SystemStatus sources={sources.data?.sources ?? []} />
           {status?.auto_sync && (
             <button type="button" onClick={sync} disabled={running} title="Fetch new data from all sources now"
-              className="pressable pill shrink-0 !h-9 !px-3 disabled:cursor-not-allowed disabled:opacity-50">
-              <span className="max-sm:sr-only">{running ? "Syncing…" : "Sync now"}</span><span aria-hidden className={running ? "animate-spin" : ""}>↻</span>
+              className="pill shrink-0 !h-9 !px-3">
+              <span className="inline-flex max-sm:sr-only"><Roll>{running ? "Syncing…" : "Sync now"}</Roll></span><span aria-hidden className={running ? "animate-spin" : "arrow"}>↻</span>
             </button>
           )}
           {/* Reference: "MENU ≡" */}
-          <button type="button" className="pressable flex items-center gap-3 text-[12px] uppercase tracking-[0.06em] text-ink hover:text-white xl:hidden" aria-label="Open navigation" onClick={onMenu}>
+          <button type="button" className="group pressable flex cursor-pointer items-center gap-3 text-[12px] uppercase tracking-[0.06em] text-ink hover:text-white xl:hidden" aria-label="Open navigation" onClick={onMenu}>
             <span className="max-sm:hidden">Menu</span>
-            <svg width="26" height="16" viewBox="0 0 26 16" aria-hidden><rect x="0" y="0" width="26" height="2" fill="currentColor" /><rect x="8" y="7" width="18" height="2" fill="currentColor" /><rect x="0" y="14" width="26" height="2" fill="currentColor" /></svg>
+            <svg width="26" height="16" viewBox="0 0 26 16" fill="currentColor" aria-hidden><rect width="26" height="2" /><rect x="8" y="7" width="18" height="2" className="origin-right transition-transform duration-300 [transform-box:fill-box] [transition-timing-function:var(--ease-out)] group-hover:scale-x-[1.45]" /><rect y="14" width="26" height="2" /></svg>
           </button>
         </div>
       </div>
+      <ScrollProgress />
     </header>
   );
 }
@@ -213,12 +235,12 @@ export function Layout({ children }: { children: ReactNode }) {
   const { status } = useApp();
   const [menu, setMenu] = useState(false);
   const loc = useLocation();
-  const reduce = useReducedMotion();
+  const reduce = useReduced();
   useEffect(() => { window.scrollTo(0, 0); }, [loc.pathname]);
   usePixelBurst();
   const wide = loc.pathname === "/map";
   return (
-    <MotionConfig reducedMotion="user">
+    <MotionConfig reducedMotion={reduce ? "always" : "never"}>
     <div className="min-h-screen">
       <AnimatePresence>
         {menu && (
@@ -252,8 +274,9 @@ export function Layout({ children }: { children: ReactNode }) {
           Initial data import in progress: {status.sync.phase}. Pages fill in automatically when it finishes (usually 1–3 minutes).
         </div>
       )}
-      <motion.main key={loc.pathname} className={`mx-auto px-5 sm:px-8 ${wide ? "max-w-none py-4" : "max-w-[1600px] py-6 lg:py-8"}`}
-        initial={reduce ? { opacity: 0 } : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease: EASE_OUT }}>
+      {/* Pages cross over with a short fade; their own blocks do the moving. Keyed on the motion switch so turning it on replays the page. */}
+      <motion.main key={`${loc.pathname}|${reduce}`} className={`mx-auto px-5 sm:px-8 ${wide ? "max-w-none py-4" : "max-w-[1600px] py-6 lg:py-8"}`}
+        initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.25 }}>
         {children}
       </motion.main>
       {/* Reference footer: underlined links · centred credit · links */}
@@ -266,7 +289,8 @@ export function Layout({ children }: { children: ReactNode }) {
             <Link to="/sources" className="link-caps">Sources</Link>
           </nav>
           <span className="text-[11px] uppercase tracking-[0.06em] text-muted">Data: EEA · HungaroMet OLM · Open-Meteo · CAMS</span>
-          <nav aria-label="Project" className="flex gap-6">
+          <nav aria-label="Project" className="flex flex-wrap items-center gap-x-6 gap-y-3">
+            <MotionSwitch />
             <a href="https://github.com/chanch0pa/debrecen-environmental-intelligence" className="link-caps" target="_blank" rel="noreferrer">Source code</a>
             <a href="https://github.com/chanch0pa/debrecen-environmental-intelligence/blob/main/LICENSE" className="link-caps" target="_blank" rel="noreferrer">MIT licence</a>
           </nav>

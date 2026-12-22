@@ -61,11 +61,11 @@ export default function WeatherPage() {
           <Card title={`${rel.data.display} vs. weather variables`} subtitle="Rank (Spearman) and linear (Pearson) correlation over matched hours">
             <div className="overflow-x-auto">
               <table className="data-table">
-                <thead><tr><th className="py-1.5">Variable</th><th className="">Spearman ρ<InfoTip text="Rank correlation: robust to outliers and non-linear monotonic relationships. −1 to +1." /></th><th className="">Pearson r</th><th className="">Matched hours</th><th className="">Interpretation</th></tr></thead>
+                <thead><tr><th className="py-1.5">Variable</th><th className="">Spearman <span className="normal-case">ρ</span><InfoTip text="Rank correlation: robust to outliers and non-linear monotonic relationships. −1 to +1." /></th><th className="">Pearson <span className="normal-case">r</span></th><th className="">Matched hours</th><th className="">Interpretation</th></tr></thead>
                 <tbody>
                   {rel.data.variables.map((x) => (
-                    <tr key={x.variable} className={`cursor-pointer border-t border-line hover:bg-accent/5 ${x.variable === v?.variable ? "bg-accent/8" : ""}`} onClick={() => setVariable(x.variable)}>
-                      <td className="py-2 text-ink"><button type="button" className="text-left hover:underline" onClick={() => setVariable(x.variable)}>{x.label}</button> <span className="text-[12px] text-muted">{x.unit}</span></td>
+                    <tr key={x.variable} className={`cursor-pointer ${x.variable === v?.variable ? "is-active" : ""}`} onClick={() => setVariable(x.variable)}>
+                      <td className="py-2 text-ink"><button type="button" className="cursor-pointer text-left" onClick={() => setVariable(x.variable)}>{x.label}</button> <span className="text-[12px] text-muted">{x.unit}</span></td>
                       <td className="num">{fmtNum(x.spearman_rho, 2)}</td>
                       <td className="num">{fmtNum(x.pearson_r, 2)}</td>
                       <td className="num">{x.n.toLocaleString("en-GB")}</td>
@@ -95,8 +95,8 @@ export default function WeatherPage() {
             </div>
           )}
 
-          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-            <Card collapsible defaultOpen={false} title="Concentration by wind direction" subtitle="Wind direction at 10 m">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_auto]">
+            <Card title="Concentration by wind direction" subtitle="Wind direction at 10 m">
               <WindRose data={rel.data.wind_rose} unit={rel.data.unit} />
             </Card>
             <Card title="Correlation matrix" subtitle={matrix.data?.method ?? "Spearman rank correlation of pollutants and weather"}>

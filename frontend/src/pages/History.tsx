@@ -7,6 +7,8 @@ import type { ComparePeriodsResponse, EpisodesResponse, ProfilesResponse, Refere
 import { SeriesPicker, seriesRange } from "../components/SeriesPicker";
 import { RangePicker, defaultRange, rangeToApi, type DayRange } from "../components/RangePicker";
 import { MultiProfileChart, ProfileChart, TimeChart } from "../components/charts";
+import { CountText } from "../components/motion";
+import { isReduced } from "../utils/motionPref";
 import { Card, DateInput, NoSeriesState, EmptyState, ErrorState, Loading, Notice, PageHeader, Segmented, StatTile } from "../components/ui";
 import { MONTHS, WEEKDAYS, addDays, fmtDate, fmtNum, fmtPct } from "../utils/format";
 import { SERIES_COLORS, SOURCE_LABEL } from "../utils/domain";
@@ -100,12 +102,11 @@ export default function HistoryPage() {
                   <StatTile label="Valid values" value={summary.data.stats.n_valid.toLocaleString("en-GB")} hint={summary.data.stats.n_expected ? `of ${summary.data.stats.n_expected.toLocaleString("en-GB")} expected` : undefined} />
                   <StatTile label="Missing" value={fmtPct(summary.data.stats.missing_pct)} />
                 </div>
-                <div className="mt-3 overflow-x-auto">
-                  <table className="text-[12px]">
-                    <thead><tr className="text-sub">{["P5", "P25", "P75", "P95", "P98"].map((h) => <th key={h} className="px-3 py-1 text-left">{h}</th>)}</tr></thead>
-                    <tbody><tr className="num">{[summary.data.stats.p05, summary.data.stats.p25, summary.data.stats.p75, summary.data.stats.p95, summary.data.stats.p98].map((v, i) => <td key={i} className="px-3 py-1">{fmtNum(v)}</td>)}</tr></tbody>
-                  </table>
-                </div>
+                <dl className="mt-4 flex flex-wrap gap-x-8 gap-y-2 text-[12px]" aria-label="Percentiles">
+                  {([["P5", summary.data.stats.p05], ["P25", summary.data.stats.p25], ["P75", summary.data.stats.p75], ["P95", summary.data.stats.p95], ["P98", summary.data.stats.p98]] as const).map(([k, v]) => (
+                    <div key={k} className="flex items-baseline gap-2"><dt className="text-sub">{k}</dt><dd className="num text-ink"><CountText text={fmtNum(v)} /></dd></div>
+                  ))}
+                </dl>
                 {summary.data.reference_exceedances.length > 0 && (
                   <div className="mt-3">
                     <h3 className="mb-1 text-[12px] text-sub">Values above reference levels (indicative count, not a regulatory assessment)</h3>
@@ -134,20 +135,20 @@ export default function HistoryPage() {
             </Card>
           )}
 
-          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
             <Card collapsible defaultOpen={false} title="Pollution episodes" subtitle={episodes.data?.reference ? `Consecutive days with daily mean above ${episodes.data.reference}: ${episodes.data.threshold} ${episodes.data.unit ?? ""}` : "Days above a daily reference value"}>
               {episodes.error ? <ErrorState message={episodes.error} /> : !episodes.data ? <Loading /> : episodes.data.threshold === null ? <EmptyState title="No daily reference value defined for this pollutant">{episodes.data.note}</EmptyState> :
                 episodes.data.episodes.length === 0 ? <EmptyState title="No episodes in this period">{episodes.data.note}</EmptyState> : (
                   <>
                     <div className="max-h-72 overflow-y-auto">
                       <table className="data-table">
-                        <thead className="sticky top-0 bg-panel"><tr className="text-left text-sub"><th className="py-1">Start</th><th className="">Days</th><th className="">Peak daily mean</th><th className="">Mean</th><th /></tr></thead>
+                        <thead><tr><th className="py-1">Start</th><th className="">Days</th><th className="">Peak daily mean</th><th className="">Mean</th><th /></tr></thead>
                         <tbody>
                           {episodes.data.episodes.map((e) => (
                             <tr key={e.start} className="border-t border-line">
                               <td className="py-1.5">{fmtDate(e.start)}</td><td className="num">{e.days}</td>
                               <td className="num">{fmtNum(e.peak)} <span className="text-muted">({fmtDate(e.peak_date)})</span></td><td className="num">{fmtNum(e.mean)}</td>
-                              <td><button type="button" className="text-accent-ink hover:underline" onClick={() => { setRange({ start: addDays(e.start.slice(0, 10), -7), end: addDays(e.end.slice(0, 10), 7) }); setRes(sel.interval === "day" ? "day" : "hour"); window.scrollTo({ top: 0, behavior: "smooth" }); }}>View</button></td>
+                              <td><button type="button" className="link-caps cursor-pointer" onClick={() => { setRange({ start: addDays(e.start.slice(0, 10), -7), end: addDays(e.end.slice(0, 10), 7) }); setRes(sel.interval === "day" ? "day" : "hour"); window.scrollTo({ top: 0, behavior: isReduced() ? "auto" : "smooth" }); }}>View</button></td>
                             </tr>
                           ))}
                         </tbody>
@@ -186,7 +187,7 @@ function PeriodComparison({ sel, info }: { sel: ReturnType<typeof useSelection>[
       </div>
       {q.error ? <div className="mt-3"><ErrorState message={q.error} /></div> : !d ? <Loading /> : (
         <>
-          <table className="mt-3 w-full text-[12px]">
+          <div className="mt-3 overflow-x-auto"><table className="data-table">
             <thead><tr><th className="py-1">Period</th><th className="">Mean</th><th className="">Median</th><th className="">P95</th><th className="">Valid</th><th className="">Missing</th></tr></thead>
             <tbody>
               {d.periods.map((p, i) => (
@@ -196,7 +197,7 @@ function PeriodComparison({ sel, info }: { sel: ReturnType<typeof useSelection>[
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
           <p className="mt-2 text-[12px] text-ink-2">Mean change B vs. A: <b>{d.mean_change_pct_b_vs_a === null ? "—" : `${d.mean_change_pct_b_vs_a > 0 ? "+" : ""}${fmtNum(d.mean_change_pct_b_vs_a, 1)} %`}</b> <span className="text-sub">(differences may reflect weather and season as much as emissions)</span></p>
           {sel.interval === "hour" && d.periods.every((p) => p.diurnal.some((x) => x.mean !== null)) && (
             <div className="mt-2">
