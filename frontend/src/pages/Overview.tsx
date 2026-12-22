@@ -202,7 +202,7 @@ export function PollutantCard({ r, change, index = 0 }: { r: Reading; change?: C
   }
   const historical = r.freshness.status === "historical";
   return (
-    <Reveal as="li" delay={delay} className={`dots-top row-hover grid grid-cols-[1fr_auto] items-center gap-x-8 gap-y-3 py-5 lg:grid-cols-[180px_150px_150px_minmax(120px,1fr)_230px_auto] ${historical ? "opacity-70" : ""}`} data-testid={`card-${r.pollutant}`}>
+    <Reveal as="li" delay={delay} className={`dots-top row-hover grid grid-cols-[1fr_auto] items-center gap-x-8 gap-y-3 py-5 lg:grid-cols-[160px_130px_140px_minmax(90px,1fr)_200px_auto] lg:gap-x-4 xl:grid-cols-[180px_150px_150px_minmax(120px,1fr)_230px_auto] xl:gap-x-8 ${historical ? "opacity-70" : ""}`} data-testid={`card-${r.pollutant}`}>
       {name}
       <div className="order-first col-span-2 flex items-baseline gap-2 lg:order-none lg:col-span-1">
         <CountUp value={r.value} format={(v) => fmtNum(v)} className={`pixel num text-[28px] ${historical ? "text-sub" : "text-white"}`} />
