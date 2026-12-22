@@ -170,7 +170,7 @@ The score from 0 to 100 is mostly about how complete and valid the data is (65 p
 | Tests | Pytest, Vitest, Playwright |
 | Running it | Docker, Docker Compose |
 
-The look and the motion of the app are explained in [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md). If your system has "reduce motion" switched on (on Windows: Settings → Accessibility → Visual effects → Animation effects), the app shows gentle fades instead of movement.
+The look and the motion of the app are explained in [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md). If your system has "reduce motion" switched on (on Windows: Settings → Accessibility → Visual effects → Animation effects), the app shows gentle fades instead of movement. The "Animations" switch at the bottom of every page turns movement on or off, whatever the system setting is.
 
 ## How it fits together
 

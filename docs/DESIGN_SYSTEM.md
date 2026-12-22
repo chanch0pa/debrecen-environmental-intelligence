@@ -36,20 +36,22 @@ There is no accent hue. The primary button is filled off-white with black text; 
 
 ## Motion
 
-Built with Motion (`motion/react`) and CSS; the pieces live in `frontend/src/components/motion.tsx`.
+Built with Motion (`motion/react`) and CSS; the pieces live in `frontend/src/components/motion.tsx` and `frontend/src/index.css`. The patterns follow the public [Motion examples](https://motion.dev/examples?platform=react) and are written from scratch for this app.
 
-- **Buttons:** on hover a fill wipes in from the left and the text inverts; on press the button sinks 2 px with a slight squash, and a few square pixels burst out from the press point.
-- **Links:** the underline slides across on hover; in the menu the white underline slides to the page you open.
-- **Titles:** page titles in pixel type scramble through pixel glyphs and lock in left to right, like a dot-matrix display. Section titles rise word by word, and the short bar under them grows out after.
-- **Overview:**
-  - the pixel field steps up column by column, then the peak pixels appear;
-  - the headline words rise out of their line;
-  - the stat figures scramble in;
-  - dotted rules draw from the left;
-  - pollutant rows arrive in a wave, with their values counting up, limit bars growing and sparklines drawing;
-  - the cabin drawing sketches itself stroke by stroke;
-  - the "how it works" columns rise, and the outline layers slide down underneath.
-- **Other pages:** each panel fades and rises once as it scrolls into view; the description follows the title.
-- **Menu:** the panel slides in from the right and its links arrive one after another.
-- Everything plays once per element as it comes into view. Staggers use shrinking gaps (50, 40, 30 … ms).
-- With "reduce motion" switched on there is no movement: elements fade, numbers and titles appear at their value, and the pixel burst is skipped.
+- **Buttons:** on hover a fill wipes in from the left and the label rolls over to a second copy of itself. On press the button sinks at once and springs back on release, and a few square pixels burst out from the press point.
+- **Tiles and rows:** clickable tiles light up four corner pixels on hover and keep them while selected. They shrink slightly on press.
+- **Links and switches:** the menu underline and the white block in segmented controls slide to the new choice.
+- **Titles:** page titles scramble through pixel glyphs and lock in left to right. Section titles rise word by word.
+- **Scroll:** a thin line under the header shows how far down the page you are. Panels rise once as they come into view.
+- **Charts:** lines draw from left to right and bars grow from the axis, again when the data changes. The correlation matrix fills in diagonally and the wind rose opens.
+- **Numbers:** figures count from the old value to the new one.
+- **Overview:** the pixel field steps up column by column, and a label with the values follows the pointer over it. The headline sinks away on scroll, the cabin drawing sketches itself and drifts a little, and the "how it works" text lights up word by word.
+- **Map:** the panels slide in from their edges and the station markers drop into place.
+- **Stations and anomalies:** filtered stations slide to their new places. In the anomaly list a white bar travels to the selected event and its explanation slides in.
+
+Rules:
+
+- Entrances play once per element. Nothing loops except loading indicators.
+- Motion never holds back data: a chart is shown in full if its animation cannot run.
+- The "Animations" switch in the footer turns motion on or off. Until it is used, the app follows the system's "reduce motion" setting; after that, the choice is kept in the browser (`utils/motionPref.ts`).
+- With animations off, elements fade, numbers and titles appear at their value, and the pixel burst is skipped.
