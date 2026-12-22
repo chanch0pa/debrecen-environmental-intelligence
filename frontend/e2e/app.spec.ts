@@ -96,6 +96,7 @@ test("weather relationships compute correlations and filters", async ({ page }) 
   const problems = watch(page);
   await page.goto("/weather?station=HU0023A&pollutant=no2");
   await expect(page.getByText("Spearman ρ").first()).toBeVisible();
+  await expect(page.getByRole("table", { name: "Correlation matrix" })).toBeVisible(); // changing a filter cancels requests still in flight
   await page.getByLabel("Season").selectOption("winter");
   await expect(page.getByText(/matched hours/).first()).toBeVisible();
   await expect(page.getByRole("table", { name: "Correlation matrix" })).toBeVisible();
@@ -183,4 +184,19 @@ test("layout is usable on a phone-sized screen", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Anomaly detection" })).toBeVisible();
   await shot(page, "mobile");
   expect(problems).toEqual([]);
+});
+
+test("the animations switch overrides the system setting and is remembered", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/sources");
+  const html = page.locator("html");
+  const toggle = page.getByRole("switch", { name: /Animations/ });
+  await expect(html).toHaveAttribute("data-motion", "reduce");
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await toggle.click();
+  await expect(html).toHaveAttribute("data-motion", "full");
+  await page.reload();
+  await expect(html).toHaveAttribute("data-motion", "full");
+  await toggle.click();
+  await expect(html).toHaveAttribute("data-motion", "reduce");
 });
